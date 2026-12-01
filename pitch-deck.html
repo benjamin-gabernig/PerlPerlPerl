@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1310">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Perl·Perl·Perl Pitch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: phone-format story deck. Horizontal snap slides (100dvh), tap zones + progress bars like stories.
+   Single committed look: alpine night/dawn, pine green, snow, signal orange (the "pearls"). */
+:root{
+  --night:#0B1310; --night-2:#14201B; --pine:#1E4B38; --pine-2:#2B6A50; --moss:#7CC7A0;
+  --snow:#F1F4EF; --snow-2:#E3E9E2; --ink:#0F1A15; --mute-l:#5A6B61;
+  --orange:#FF5A1F; --orange-2:#FF8A4C; --gold:#FFC857; --sky:#8FC3E8;
+  --on-dark:#F1F4EF; --mute-d:rgba(241,244,239,.64); --line-d:rgba(241,244,239,.14);
+  --f-display:"Bricolage Grotesque","Avenir Next",system-ui,sans-serif;
+  --f-body:"Inter",-apple-system,"Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#050807;overflow:hidden}
+body{font-family:var(--f-body);color:var(--on-dark);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;letter-spacing:-.025em}
+.num,.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+
+.stage{position:relative;height:100%;max-width:460px;margin:0 auto;overflow:hidden;background:var(--night)}
+@media (min-width:600px){.stage{height:min(100%,920px);top:50%;transform:translateY(-50%);border-radius:36px;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 10px #1a1f1d}}
+.deck{display:flex;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.deck::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always;position:relative;overflow:hidden;display:flex;flex-direction:column;
+  padding:calc(env(safe-area-inset-top,0px) + 58px) max(24px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 28px) max(24px,env(safe-area-inset-left,0px));gap:18px}
+.s-night{background:var(--night)}
+.s-pine{background:var(--pine)}
+.s-snow{background:var(--snow);color:var(--ink)}
+.s-orange{background:var(--orange);color:var(--night)}
+
+/* Story chrome */
+.bars{position:absolute;z-index:5;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 12px);display:flex;gap:4px;padding:0 14px;pointer-events:none}
+.bars i{flex:1;height:3px;border-radius:99px;background:rgba(255,255,255,.28);overflow:hidden;position:relative}
+.bars i b{position:absolute;inset:0;background:#fff;transform-origin:left;transform:scaleX(0)}
+.bars i.done b{transform:scaleX(1)}
+.bars.light i{background:rgba(15,26,21,.18)}.bars.light i b{background:var(--ink)}
+.chrome{position:absolute;z-index:5;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 24px);display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;pointer-events:none}
+.chrome .lg{width:22px;height:22px}
+.chrome .ct{margin-left:auto;font-family:var(--f-mono);opacity:.7}
+.chrome.light{color:var(--ink)}
+.tap{position:absolute;z-index:4;top:0;bottom:0}
+.tap.l{left:0;width:28%}.tap.r{right:0;width:28%}
+.hint{position:absolute;z-index:6;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;background:rgba(255,255,255,.12);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:8px 14px;border-radius:99px;pointer-events:none;transition:opacity .4s}
+.hint svg{width:16px;height:16px}
+
+/* Type */
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--orange)}
+.s-snow .eyebrow{color:var(--orange)}
+.s-orange .eyebrow{color:var(--night)}
+.h-xl{font-size:clamp(40px,12.5vw,58px);font-weight:800;line-height:.95}
+.h-l{font-size:clamp(32px,9.6vw,44px);font-weight:800;line-height:1}
+.h-m{font-size:clamp(22px,6.4vw,28px);font-weight:800;line-height:1.08}
+.lead{font-size:16px;line-height:1.5;color:var(--mute-d);max-width:34ch}
+.s-snow .lead{color:var(--mute-l)}
+.s-orange .lead{color:rgba(11,19,16,.75)}
+.hl{color:var(--orange)}
+.s-orange .hl{color:#fff}
+.small{font-size:12px;line-height:1.45}
+.note{font-size:11px;line-height:1.4;color:var(--mute-d);margin-top:auto}
+.s-snow .note{color:var(--mute-l)}
+.s-orange .note{color:rgba(11,19,16,.7)}
+.grow{flex:1;min-height:0}
+
+/* Reveal animation when a slide becomes active (resting state is visible) */
+@media (prefers-reduced-motion:no-preference){
+  .slide.on .rv{animation:rv .7s cubic-bezier(.2,.8,.2,1) both}
+  .slide.on .rv:nth-child(2){animation-delay:.06s}.slide.on .rv:nth-child(3){animation-delay:.12s}
+  .slide.on .rv:nth-child(4){animation-delay:.18s}.slide.on .rv:nth-child(5){animation-delay:.24s}
+  .slide.on .rv:nth-child(6){animation-delay:.3s}.slide.on .rv:nth-child(7){animation-delay:.36s}
+  .slide.on .grow-x{animation:gx 1s .25s cubic-bezier(.2,.8,.2,1) both;transform-origin:left}
+  .slide.on .grow-y{animation:gy .9s .2s cubic-bezier(.2,.8,.2,1) both;transform-origin:bottom}
+  .bob{animation:bob 3.2s ease-in-out infinite}
+  .rotor{animation:rot .12s linear infinite}
+  .twinkle{animation:tw 3s ease-in-out infinite}
+  .dash{animation:dash 2.4s linear infinite}
+}
+@keyframes rv{from{opacity:0;transform:translateY(18px)}}
+@keyframes gx{from{transform:scaleX(0)}}
+@keyframes gy{from{transform:scaleY(0)}}
+@keyframes bob{50%{transform:translateY(-8px)}}
+@keyframes rot{50%{opacity:.35}}
+@keyframes tw{50%{opacity:.25}}
+@keyframes dash{to{stroke-dashoffset:-40}}
+
+/* Cover */
+.cover-art{position:absolute;inset:0;z-index:0}
+.cover-art svg{width:100%;height:100%;display:block}
+.cover-top{position:relative;z-index:1;display:grid;gap:14px;margin-top:8px}
+.cover-bot{position:relative;z-index:1;margin-top:auto;display:grid;gap:10px;padding-bottom:48px}
+.hint{display:none}
+.slide{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 96px)}
+.cover-bot{padding-bottom:0}
+.nav{position:absolute;z-index:7;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;align-items:center;gap:10px;padding:6px;border-radius:99px;background:rgba(20,32,27,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,0,0,.25),inset 0 0 0 1px rgba(255,255,255,.1);color:#F1F4EF}
+.nav.light{background:rgba(255,255,255,.82);color:var(--ink);box-shadow:0 8px 24px rgba(15,26,21,.12),inset 0 0 0 1px rgba(15,26,21,.08)}
+.nav button{height:48px;border-radius:99px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:700;font-size:14px;transition:opacity .2s,background .2s}
+.nav .pv{width:48px;background:rgba(255,255,255,.1)}
+.nav.light .pv{background:rgba(15,26,21,.07)}
+.nav .nx{margin-left:auto;padding:0 18px 0 20px;background:var(--orange);color:#fff}
+.nav button svg{width:20px;height:20px}
+.nav button:disabled{opacity:.3;cursor:default}
+.nav button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.nav .pos{display:grid;gap:1px;padding-left:4px;min-width:0}
+.nav .pos b{font-family:var(--f-mono);font-size:13px}
+.nav .pos span{font-size:11px;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brandmark{display:flex;align-items:center;gap:12px}
+.brandmark svg{width:46px;height:46px}
+.brandmark b{font-family:var(--f-display);font-size:24px;font-weight:800;letter-spacing:-.02em}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:6px 12px;border-radius:99px;background:rgba(255,255,255,.12);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);width:max-content}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--orange)}
+
+/* Cards & stats */
+.stack{display:grid;gap:12px}
+.stat{display:grid;gap:4px;padding:16px;border-radius:20px;background:var(--night-2);border:1px solid var(--line-d)}
+.s-pine .stat{background:rgba(0,0,0,.18)}
+.s-snow .stat{background:#fff;border-color:var(--snow-2)}
+.stat b{font-family:var(--f-display);font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.stat span{font-size:13px;color:var(--mute-d);line-height:1.35}
+.s-snow .stat span{color:var(--mute-l)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.src{font-size:10px;opacity:.6}
+
+/* Timeline (insight) */
+.tl{position:relative;border-radius:22px;background:rgba(0,0,0,.2);padding:18px 16px 14px;display:grid;gap:14px}
+.tl-row{display:grid;gap:6px}
+.tl-lab{display:flex;justify-content:space-between;font-size:12px;font-weight:700}
+.tl-track{position:relative;height:34px;border-radius:10px;background:rgba(255,255,255,.06)}
+.tl-track .heli{position:absolute;top:4px;bottom:4px;width:18px;border-radius:6px;background:var(--sky)}
+.tl-track .dr{position:absolute;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:var(--orange)}
+.tl-months{display:flex;justify-content:space-between;font-family:var(--f-mono);font-size:10px;color:var(--mute-d)}
+
+/* Steps */
+.steps{display:grid;gap:10px}
+.step{display:flex;gap:14px;align-items:center;padding:14px;border-radius:20px;background:rgba(255,255,255,.06);border:1px solid var(--line-d)}
+.step .n{width:40px;height:40px;border-radius:12px;background:var(--orange);color:var(--night);display:grid;place-items:center;font-family:var(--f-display);font-weight:800;font-size:18px;flex:none}
+.step b{font-size:16px;display:block}
+.step span{font-size:13px;color:var(--mute-d)}
+
+/* Phone mock */
+.phone{position:relative;width:min(232px,56vw,calc((100dvh - 420px) * .486));min-width:150px;aspect-ratio:9/18.5;max-width:100%;margin:0 auto;border-radius:34px;background:#0a0f0d;padding:9px;box-shadow:0 24px 60px rgba(0,0,0,.45),inset 0 0 0 1.5px rgba(255,255,255,.12)}
+.phone .scr{height:100%;border-radius:26px;overflow:hidden;background:#EDF1EC;color:#14231B;display:flex;flex-direction:column;gap:8px;padding:28px 10px 10px;position:relative}
+.phone .notch{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:70px;height:18px;border-radius:99px;background:#0a0f0d}
+.m-hero{background:#1E4B38;color:#fff;border-radius:14px;padding:10px;display:grid;gap:6px}
+.m-hero small{font-size:7.5px;letter-spacing:.08em;text-transform:uppercase;opacity:.75;font-weight:700}
+.m-hero b{font-family:var(--f-display);font-size:13px;line-height:1.1}
+.m-eta{font-family:var(--f-display);font-size:28px;font-weight:800;line-height:1}
+.m-eta span{font-size:9px;font-weight:600;opacity:.8}
+.m-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.m-grid div{background:#fff;border:1px solid #D4DDD5;border-radius:9px;padding:7px;font-size:8px;font-weight:700;line-height:1.2}
+.m-grid div i{display:block;width:14px;height:14px;border-radius:4px;background:#F5F8F4;margin-bottom:4px}
+.m-tab{margin-top:auto;display:flex;justify-content:space-around;font-size:7px;font-weight:700;color:#5B6C62;border-top:1px solid #D4DDD5;padding-top:6px}
+.m-tab b{color:#1E4B38}
+
+/* Price cards */
+.plans{display:grid;gap:10px}
+.plan{position:relative;border-radius:22px;padding:16px;background:#fff;border:1px solid var(--snow-2);display:flex;align-items:center;gap:14px}
+.plan.hero{background:var(--ink);color:var(--snow);border-color:var(--ink)}
+.plan .pn{flex:1;min-width:0}
+.plan .pn b{font-size:16px;display:block}
+.plan .pn span{font-size:12px;color:var(--mute-l)}
+.plan.hero .pn span{color:var(--mute-d)}
+.plan .pp{text-align:right}
+.plan .pp b{font-family:var(--f-display);font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.plan .pp span{display:block;font-size:11px;color:var(--mute-l);font-weight:600}
+.plan.hero .pp span{color:var(--mute-d)}
+.tagx{position:absolute;top:-9px;left:16px;background:var(--orange);color:#fff;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px}
+
+/* Bars chart */
+.hbars{display:grid;gap:12px}
+.hb{display:grid;gap:5px}
+.hb .lab{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:700;gap:10px}
+.hb .lab .num{font-size:15px}
+.hb .trk{height:16px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.s-snow .hb .trk{background:var(--snow-2)}
+.hb .fill{height:100%;border-radius:99px}
+.big-x{font-family:var(--f-display);font-weight:800;font-size:clamp(76px,26vw,120px);line-height:.85;letter-spacing:-.05em}
+
+/* Value (Wirt) */
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end;height:250px;padding:0 8px}
+.col{display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:8px}
+.col .bar{border-radius:16px 16px 6px 6px;display:flex;flex-direction:column;overflow:hidden}
+.col .seg{display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:var(--night);text-align:center;padding:2px 4px;line-height:1.1}
+.col .cap{text-align:center;font-size:12px;font-weight:700}
+.col .cap b{display:block;font-family:var(--f-display);font-size:22px;font-weight:800}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:12px}
+.legend span{display:flex;align-items:center;gap:8px;line-height:1.25}
+.legend i{width:10px;height:10px;border-radius:3px;flex:none}
+
+/* Unit economics */
+.donut{position:relative;width:200px;height:200px;margin:0 auto}
+.donut svg{width:100%;height:100%;transform:rotate(-90deg)}
+.donut .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.donut .mid b{font-family:var(--f-display);font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1}
+.donut .mid span{font-size:12px;color:var(--mute-d);font-weight:600}
+.rows{display:grid;gap:0;border-radius:18px;overflow:hidden;background:rgba(0,0,0,.18)}
+.rows div{display:flex;justify-content:space-between;padding:10px 14px;font-size:13px;border-bottom:1px solid var(--line-d)}
+.rows div:last-child{border:0;font-weight:800;font-size:15px}
+
+/* Funds */
+.fund-bar{display:flex;height:22px;border-radius:99px;overflow:hidden;gap:2px}
+.fund-bar i{display:block;height:100%}
+.flist{display:grid;gap:8px}
+.flist div{display:flex;align-items:center;gap:10px;font-size:14px}
+.flist i{width:12px;height:12px;border-radius:4px;flex:none}
+.flist .num{margin-left:auto;font-weight:700}
+
+/* 3-year chart */
+.chart{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;height:220px;align-items:end;border-bottom:1px solid var(--snow-2);padding:0 4px;position:relative}
+.yr{display:flex;align-items:flex-end;justify-content:center;gap:5px;height:100%;position:relative}
+.yr i{display:block;width:24px;border-radius:8px 8px 3px 3px}
+.yr .rev{background:var(--pine)}
+.yr .cost{background:#C7D1C9}
+.res{position:absolute;top:-4px;left:50%;transform:translate(-50%,-100%);font-family:var(--f-mono);font-size:12px;font-weight:700;white-space:nowrap;padding:3px 7px;border-radius:99px}
+.res.neg{background:#FCE3DC;color:#B83A16}.res.pos{background:#DDF1E4;color:#1D7A44}
+.xl{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;text-align:center;font-size:12px;font-weight:700;padding:0 4px}
+.xl span{display:block;font-weight:500;color:var(--mute-l);font-size:11px}
+
+/* Roadmap */
+.road{position:relative;display:grid;gap:16px;padding-left:26px}
+.road::before{content:"";position:absolute;left:8px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--orange),rgba(255,90,31,.15))}
+.road div{position:relative}
+.road div::before{content:"";position:absolute;left:-24px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--night);border:3px solid var(--orange)}
+.road b{display:block;font-size:15px}
+.road .when{font-family:var(--f-mono);font-size:11px;color:var(--orange);font-weight:700}
+.road span{font-size:13px;color:var(--mute-d)}
+
+/* Risks */
+.risk{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line-d)}
+.risk:last-child{border:0}
+.risk .ic{width:36px;height:36px;border-radius:11px;background:rgba(255,90,31,.14);color:var(--orange);display:grid;place-items:center;flex:none}
+.risk .ic svg{width:18px;height:18px}
+.risk b{display:block;font-size:14px}
+.risk span{font-size:12.5px;color:var(--mute-d);line-height:1.4}
+
+/* Team */
+.team{display:grid;gap:12px}
+.mate{display:flex;align-items:center;gap:14px;padding:14px;border-radius:22px;background:rgba(255,255,255,.07);border:1px solid var(--line-d)}
+.mate .av{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;font-family:var(--f-display);font-weight:800;font-size:22px;flex:none;color:#fff}
+.mate b{font-size:17px;display:block}
+.mate span{font-size:13px;color:var(--mute-d)}
+
+/* Ask */
+.ask{display:grid;gap:10px}
+.ask div{display:flex;align-items:center;gap:12px;background:rgba(11,19,16,.12);border-radius:18px;padding:14px}
+.ask b{font-family:var(--f-display);font-size:24px;font-weight:800;letter-spacing:-.02em;min-width:92px}
+.ask span{font-size:14px;font-weight:600;line-height:1.3}
+
+.end-art{position:absolute;inset:auto 0 0;height:46%;z-index:0}
+.end-art svg{width:100%;height:100%;display:block}
+.end-top{position:relative;z-index:1;display:grid;gap:14px}
+
+.srcs{display:grid;gap:10px;font-size:12.5px;line-height:1.45;color:var(--mute-d)}
+.srcs b{color:var(--on-dark)}
+.srcs a{color:var(--orange)}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="bars" id="bars"></div>
+  <div class="chrome" id="chrome">
+    <svg class="lg" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#1E4B38"/><path d="M6 32 16 18l5 6 5-8 8 16z" fill="#fff"/><circle cx="12" cy="10" r="3" fill="#FF5A1F"/><circle cx="20" cy="8" r="3" fill="#FF5A1F"/><circle cx="28" cy="10" r="3" fill="#FF5A1F"/></svg>
+    <span>Perl·Perl·Perl</span><span class="ct" id="ct">1/16</span>
+  </div>
+  <button class="tap l" id="prev" aria-label="Vorherige Folie"></button>
+  <button class="tap r" id="next" aria-label="Nächste Folie"></button>
+  <div class="hint" id="hint">Wischen oder rechts tippen <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></div>
+
+  <nav class="nav" id="nav" aria-label="Folien-Navigation">
+    <button class="pv" id="navPrev" aria-label="Vorherige Folie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <div class="pos"><b id="navNum">1 / 17</b><span id="navTitle">Titel</span></div>
+    <button class="nx" id="navNext"><span id="navNextLabel">Weiter</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+  </nav>
+
+  <main class="deck" id="deck">
+
+    <!-- 1 COVER -->
+    <section class="slide s-night" data-theme="dark" aria-label="Titel">
+      <div class="cover-art" id="coverArt"></div>
+      <div class="cover-top">
+        <div class="brandmark rv"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#1E4B38"/><path d="M6 32 16 18l5 6 5-8 8 16z" fill="#fff"/><circle cx="12" cy="10" r="3" fill="#FF5A1F"/><circle cx="20" cy="8" r="3" fill="#FF5A1F"/><circle cx="28" cy="10" r="3" fill="#FF5A1F"/></svg><b>Perl·Perl·Perl</b></div>
+        <h1 class="h-xl rv">We deliver<br>for your <span class="hl">tomorrow.</span></h1>
+        <p class="lead rv" style="color:rgba(241,244,239,.8)">Drohnen-Lieferdienst für Almhütten. Frisches in 8 Minuten auf 1.800 m statt Warten auf den nächsten Hubschrauber.</p>
+      </div>
+      <div class="cover-bot">
+        <span class="pill rv"><i></i>Pitch Deck · Dezember 2026</span>
+        <p class="small rv" style="color:rgba(241,244,239,.75)">Thomas Perl &amp; Benjamin Gabernig</p>
+      </div>
+    </section>
+
+    <!-- 2 PROBLEM -->
+    <section class="slide s-night" data-theme="dark" aria-label="Problem">
+      <span class="eyebrow rv">Das Problem</span>
+      <h2 class="h-l rv">Ein Packerl Butter.<br><span class="hl">Ein Hubschrauber.</span></h2>
+      <p class="lead rv">Hütten werden alle paar Wochen per Hubschrauber versorgt. Geht dazwischen etwas aus, wird es teuer, mühsam oder unmöglich.</p>
+      <div class="stack rv">
+        <div class="stat"><b class="num">8–14 k €</b><span>Transportkosten pro Hütte und Jahr <span class="src">(Bergwelten)</span></span></div>
+        <div class="two">
+          <div class="stat"><b class="num">3–4</b><span>Wochen zwischen zwei Versorgungsflügen</span></div>
+          <div class="stat"><b class="num">7,3 kg</b><span>CO₂ pro Hubschrauber-Flugminute <span class="src">(DAV)</span></span></div>
+        </div>
+      </div>
+      <p class="note rv">Der Wirt fährt ins Tal, trägt selbst hinauf, lagert zu viel ein oder bestellt einen teuren Sonderflug.</p>
+    </section>
+
+    <!-- 3 INSIGHT -->
+    <section class="slide s-pine" data-theme="dark" aria-label="Erkenntnis">
+      <span class="eyebrow rv" style="color:var(--gold)">Die Erkenntnis</span>
+      <h2 class="h-l rv">Hubschrauber für Tonnen.<br><span style="color:var(--gold)">Drohne für alles dazwischen.</span></h2>
+      <p class="lead rv">Wir ersetzen den großen Versorgungsflug nicht. Wir füllen die Lücken: kleine, häufige, dringende Lieferungen.</p>
+      <div class="tl rv">
+        <div class="tl-row"><div class="tl-lab"><span>Hubschrauber</span><span class="num" style="opacity:.7">4 Flüge · je bis 800 kg</span></div>
+          <div class="tl-track"><i class="heli" style="left:2%"></i><i class="heli" style="left:30%"></i><i class="heli" style="left:58%"></i><i class="heli" style="left:86%"></i></div></div>
+        <div class="tl-row"><div class="tl-lab"><span style="color:var(--orange-2)">Perl·Perl·Perl</span><span class="num" style="opacity:.7">80 Flüge · je bis 25 kg</span></div>
+          <div class="tl-track" id="dots"></div></div>
+        <div class="tl-months"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span></div>
+      </div>
+      <p class="note rv" style="color:rgba(241,244,239,.7)">Beispiel einer Sommersaison. Frische Ware, Ersatzteile, Medikamente, Leergut zurück ins Tal.</p>
+    </section>
+
+    <!-- 4 SOLUTION -->
+    <section class="slide s-night" data-theme="dark" aria-label="Lösung">
+      <span class="eyebrow rv">Die Lösung</span>
+      <h2 class="h-l rv">Bestellt am Handy.<br>Oben in <span class="hl">8 Minuten.</span></h2>
+      <div class="steps">
+        <div class="step rv"><span class="n">1</span><div><b>Hütte bestellt</b><span>Eilig oder als Dauerauftrag, in der App</span></div></div>
+        <div class="step rv"><span class="n">2</span><div><b>Lieferant packt</b><span>Übergabe am Startplatz im Tal</span></div></div>
+        <div class="step rv"><span class="n">3</span><div><b>Perl, Perl, Perl</b><span>Drohne fliegt, Hütte sieht den Countdown</span></div></div>
+      </div>
+      <div class="grow rv" id="routeArt" style="min-height:150px"></div>
+    </section>
+
+    <!-- 5 PRODUCT -->
+    <section class="slide s-pine" data-theme="dark" aria-label="Produkt">
+      <span class="eyebrow rv" style="color:var(--gold)">Das Produkt</span>
+      <h2 class="h-m rv">Eine App für Hütte, Lieferant und Pilot.</h2>
+      <div class="phone rv bob">
+        <div class="scr"><span class="notch"></span>
+          <div style="display:flex;align-items:center;gap:5px;font-family:var(--f-display);font-weight:800;font-size:11px"><svg viewBox="0 0 40 40" width="16" height="16"><rect width="40" height="40" rx="11" fill="#1E4B38"/><path d="M6 32 16 18l5 6 5-8 8 16z" fill="#fff"/><circle cx="12" cy="10" r="3" fill="#FF5A1F"/><circle cx="20" cy="8" r="3" fill="#FF5A1F"/><circle cx="28" cy="10" r="3" fill="#FF5A1F"/></svg>Perl·Perl·Perl</div>
+          <div class="m-hero"><small>Gamskarhütte · 1.842 m</small><b>Deine Drohne ist unterwegs</b>
+            <div class="m-eta num">5:12 <span>bis Landung</span></div>
+            <svg viewBox="0 0 160 50" width="100%" aria-hidden="true"><path d="M0 50V44C30 42 50 34 75 26S120 16 160 8V50Z" fill="#fff" opacity=".15"/><path d="M6 42C50 20 100 6 152 6" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="2 3"/><circle cx="70" cy="21" r="4" fill="#FF5A1F"/></svg>
+          </div>
+          <div class="m-grid"><div><i></i>Eilbestellung</div><div><i></i>Dauerauftrag</div><div><i></i>Leergut &amp; Müll</div><div><i></i>Schwere Fracht</div></div>
+          <div class="m-tab"><b>Start</b><span>Bestellen</span><span>Aufträge</span></div>
+        </div>
+      </div>
+      <p class="lead rv" style="color:rgba(241,244,239,.75);text-align:center;margin:0 auto">Live-Tracking, automatische Flugplanung nach Gewicht, digitales Flugbuch für die Behörde.</p>
+    </section>
+
+    <!-- 6 PRICING -->
+    <section class="slide s-snow" data-theme="light" aria-label="Preise">
+      <span class="eyebrow rv">Preise</span>
+      <h2 class="h-l rv">Kein Sonderflug.<br>Ein Abo.</h2>
+      <div class="plans">
+        <div class="plan hero rv"><span class="tagx">Am beliebtesten</span><div class="pn"><b>Hüttenabo</b><span>14 Flüge im Monat inklusive, Extraflug € 69</span></div><div class="pp"><b class="num">€ 790</b><span>pro Monat</span></div></div>
+        <div class="plan rv"><div class="pn"><b>Einzelflug</b><span>Bis 25 kg, ohne Abo. Eilig + € 20</span></div><div class="pp"><b class="num">€ 89</b><span>pro Flug</span></div></div>
+        <div class="plan rv"><div class="pn"><b>Leergut-Rückflug</b><span>Leergut &amp; Müll ins Tal, mit Lieferung kombiniert</span></div><div class="pp"><b class="num">€ 29</b><span>pro Flug</span></div></div>
+      </div>
+      <div class="stat rv" style="grid-template-columns:auto 1fr;align-items:center;gap:14px"><b class="num" style="color:var(--pine)">€ 56</b><span>Effektiv pro Flug im Abo. 14 Flüge × 25 kg = bis zu 350 kg frische Ware im Monat.</span></div>
+      <p class="note rv">Preisvorschlag. Mit Hüttenwirten im Pilotprojekt testen.</p>
+    </section>
+
+    <!-- 7 VS HELI -->
+    <section class="slide s-night" data-theme="dark" aria-label="Vergleich Hubschrauber">
+      <span class="eyebrow rv">Vergleich für kleine Lieferungen</span>
+      <div class="rv"><div class="big-x"><span class="hl">10×</span></div><h2 class="h-m" style="margin-top:6px">günstiger als ein Hubschrauber-Sonderflug.</h2></div>
+      <div class="hbars rv">
+        <div class="hb"><div class="lab"><span>Hubschrauber-Sonderflug</span><span class="num">ab ~ € 600</span></div><div class="trk"><div class="fill grow-x" style="width:100%;background:var(--sky)"></div></div></div>
+        <div class="hb"><div class="lab"><span>Perl·Perl·Perl Einzelflug</span><span class="num">€ 89</span></div><div class="trk"><div class="fill grow-x" style="width:14.8%;background:var(--orange-2)"></div></div></div>
+        <div class="hb"><div class="lab"><span>Perl·Perl·Perl im Abo</span><span class="num">€ 56</span></div><div class="trk"><div class="fill grow-x" style="width:9.3%;background:var(--orange)"></div></div></div>
+      </div>
+      <div class="two rv">
+        <div class="stat"><b class="num">8 min</b><span>statt Wartezeit bis zum nächsten Flug</span></div>
+        <div class="stat"><b class="num">~ 0 kg</b><span>CO₂ direkt, elektrisch geflogen</span></div>
+      </div>
+      <p class="note rv">Annahme Sonderflug: ca. 15 Flugminuten inkl. Anflug zum Lastplatz bei rund € 40 pro Minute. Für Tonnen-Lasten bleibt der Hubschrauber günstiger pro kg, deshalb ergänzen wir ihn.</p>
+    </section>
+
+    <!-- 8 VALUE FOR WIRT -->
+    <section class="slide s-snow" data-theme="light" aria-label="Nutzen für den Wirt">
+      <span class="eyebrow rv">Warum es sich für den Wirt rechnet</span>
+      <h2 class="h-l rv">Jeder Euro kommt <span style="color:var(--pine)">2× zurück.</span></h2>
+      <div class="vs rv">
+        <div class="col"><div class="bar grow-y" style="height:48.6%"><div class="seg" style="flex:1;background:var(--snow-2);color:var(--ink)">Abo<br>4 Monate</div></div><div class="cap"><b class="num">€ 3.160</b>Kosten pro Saison</div></div>
+        <div class="col"><div class="bar grow-y" style="height:100%">
+          <div class="seg" style="flex:2500;background:var(--orange)">Mehr Umsatz mit Frischem</div>
+          <div class="seg" style="flex:1800;background:var(--sky)">3 Sonderflüge weniger</div>
+          <div class="seg" style="flex:1500;background:var(--moss)">Keine Fahrten ins Tal</div>
+          <div class="seg" style="flex:700;background:var(--gold)">Weniger Verderb</div>
+        </div><div class="cap"><b class="num" style="color:var(--pine)">€ 6.500</b>Nutzen pro Saison</div></div>
+      </div>
+      <p class="lead rv" style="font-size:14px">Frische Semmeln und Kuchen jeden Tag, kleineres Lager, kein Abstieg wegen einer kaputten Pumpe.</p>
+      <p class="note rv">Annahmen: 3 Sonderflüge à € 600 · 25 Talfahrten à € 60 · +50 Stück Frischware pro Tag × € 0,50 Marge × 100 Tage · € 700 weniger Verderb.</p>
+    </section>
+
+    <!-- 9 UNIT ECONOMICS -->
+    <section class="slide s-pine" data-theme="dark" aria-label="Unit Economics">
+      <span class="eyebrow rv" style="color:var(--gold)">Warum es sich für uns rechnet</span>
+      <h2 class="h-m rv">78 % von jedem Flug bleiben als Deckungsbeitrag.</h2>
+      <div class="donut rv">
+        <svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="15.9" fill="none" stroke="rgba(0,0,0,.22)" stroke-width="5"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--orange)" stroke-width="5" stroke-dasharray="78 22" stroke-linecap="round"/></svg>
+        <div class="mid"><b class="num">€ 43</b><span>bleiben pro Flug</span></div>
+      </div>
+      <div class="rows rv">
+        <div><span>Ø Erlös pro Flug</span><span class="num">€ 55</span></div>
+        <div><span>Akku-Verschleiß</span><span class="num">− € 4</span></div>
+        <div><span>Wartung &amp; Ersatzteile</span><span class="num">− € 4</span></div>
+        <div><span>Versicherung anteilig</span><span class="num">− € 3</span></div>
+        <div><span>Strom</span><span class="num">− € 1</span></div>
+        <div><span>Deckungsbeitrag</span><span class="num" style="color:var(--gold)">€ 43</span></div>
+      </div>
+      <p class="note rv" style="color:rgba(241,244,239,.7)">Ø Erlös aus Abo, Extraflügen und Rückflügen. Pilotzeit ist hier noch nicht eingerechnet (anfangs fliegen die Gründer selbst).</p>
+    </section>
+
+    <!-- 10 FUNDS -->
+    <section class="slide s-night" data-theme="dark" aria-label="Investition">
+      <span class="eyebrow rv">Startkapital</span>
+      <div class="rv"><div class="big-x num" style="font-size:clamp(64px,21vw,96px)">€ 100k</div><h2 class="h-m" style="margin-top:8px">bringen das erste Tal in die Luft.</h2></div>
+      <div class="fund-bar rv grow-x">
+        <i style="flex:44;background:var(--orange)"></i><i style="flex:18;background:var(--sky)"></i><i style="flex:15;background:var(--gold)"></i><i style="flex:10;background:var(--moss)"></i><i style="flex:8;background:#B9A7FF"></i><i style="flex:5;background:#F1F4EF"></i>
+      </div>
+      <div class="flist rv">
+        <div><i style="background:var(--orange)"></i>2 Lastendrohnen (30-kg-Klasse)<span class="num">€ 44k</span></div>
+        <div><i style="background:var(--sky)"></i>Bus &amp; mobiler Startplatz<span class="num">€ 18k</span></div>
+        <div><i style="background:var(--gold)"></i>Genehmigung (SORA) &amp; Beratung<span class="num">€ 15k</span></div>
+        <div><i style="background:var(--moss)"></i>App &amp; Software<span class="num">€ 10k</span></div>
+        <div><i style="background:#B9A7FF"></i>Akkus &amp; Ladestation<span class="num">€ 8k</span></div>
+        <div><i style="background:#F1F4EF"></i>Scheine, Schulung, Start-Versicherung<span class="num">€ 5k</span></div>
+      </div>
+      <p class="note rv">Drohnenpreis laut Händlerangeboten ca. € 19–26k pro Stück (DJI FlyCart 30, bis 30 kg, bis 16 km Reichweite).</p>
+    </section>
+
+    <!-- 11 3-YEAR PLAN -->
+    <section class="slide s-snow" data-theme="light" aria-label="Drei-Jahres-Plan">
+      <span class="eyebrow rv">Der Plan</span>
+      <h2 class="h-l rv">Ab Jahr 2 <span style="color:var(--pine)">im Plus.</span></h2>
+      <div class="rv" style="display:flex;gap:14px;font-size:12px;font-weight:700"><span style="display:flex;align-items:center;gap:6px"><i style="width:10px;height:10px;border-radius:3px;background:var(--pine)"></i>Umsatz</span><span style="display:flex;align-items:center;gap:6px"><i style="width:10px;height:10px;border-radius:3px;background:#C7D1C9"></i>Kosten inkl. Abschreibung</span></div>
+      <div class="chart rv" style="margin-top:28px">
+        <div class="yr"><i class="rev grow-y" style="height:13.5%"></i><i class="cost grow-y" style="height:18%"></i><span class="res neg" style="top:calc(82% - 6px)">−12k</span></div>
+        <div class="yr"><i class="rev grow-y" style="height:46.4%"></i><i class="cost grow-y" style="height:44.3%"></i><span class="res pos" style="top:calc(53.6% - 6px)">+6k</span></div>
+        <div class="yr"><i class="rev grow-y" style="height:100%"></i><i class="cost grow-y" style="height:88.5%"></i><span class="res pos" style="top:-6px">+31k</span></div>
+      </div>
+      <div class="xl rv"><div>2027<span>1 Tal · 8 Hütten<br>€ 36k Umsatz</span></div><div>2028<span>2 Täler · 20 Hütten + Winter<br>€ 124k Umsatz</span></div><div>2029<span>3 Täler · 40 Hütten<br>€ 267k Umsatz</span></div></div>
+      <p class="note rv">Annahmen: Sommersaison 4 Monate, Abo € 790, Ø 81 Flüge pro Hütte. Ab 2028 Skihütten im Winter und B2B (Bergbahnen, Bergrettung). Gründergehälter ab 2028, 2029 voll plus Saisonpilot.</p>
+    </section>
+
+    <!-- 12 MARKET -->
+    <section class="slide s-pine" data-theme="dark" aria-label="Markt">
+      <span class="eyebrow rv" style="color:var(--gold)">Wohin es geht</span>
+      <h2 class="h-l rv">Ein Tal.<br>Dann die Alpen.</h2>
+      <div class="rv" id="marketArt" style="min-height:200px"></div>
+      <div class="stack rv">
+        <div class="step" style="background:rgba(0,0,0,.18)"><span class="n">1</span><div><b>Almhütten &amp; Schutzhütten</b><span>Sommer, Kernkunden mit Abo</span></div></div>
+        <div class="step" style="background:rgba(0,0,0,.18)"><span class="n">2</span><div><b>Skihütten &amp; Bergbahnen</b><span>Winter, füllt die Nebensaison</span></div></div>
+        <div class="step" style="background:rgba(0,0,0,.18)"><span class="n">3</span><div><b>Bergrettung, Baustellen, Almbauern</b><span>B2B: Notfallmaterial, Ersatzteile, Salz &amp; Zaun</span></div></div>
+      </div>
+    </section>
+
+    <!-- 13 RISKS -->
+    <section class="slide s-night" data-theme="dark" aria-label="Risiken">
+      <span class="eyebrow rv">Ehrlich gesagt</span>
+      <h2 class="h-m rv">Die Risiken und was wir dagegen tun.</h2>
+      <div class="rv">
+        <div class="risk"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg></span><div><b>Genehmigung</b><span>Flüge außer Sicht brauchen die „Specific“-Kategorie und eine Betriebsgenehmigung von Austro Control. Früh starten, mit Berater.</span></div></div>
+        <div class="risk"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14h13a3 3 0 1 0-3-3M4 10h7a2 2 0 1 0-2-2M4 18h9a2 2 0 1 1-2 2"/></svg></span><div><b>Wetter</b><span>Wind und Nebel stoppen Flüge. Abo-Flüge verfallen nicht, und Dauerlieferungen planen wir mit Puffer.</span></div></div>
+        <div class="risk"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v4m0 12v4M4.9 4.9l2.8 2.8m8.6 8.6 2.8 2.8M2 12h4m12 0h4"/></svg></span><div><b>Nutzlast</b><span>Die Drohne trägt max. 30 kg. Wir planen mit 25 kg Puffer, und Schweres organisieren wir mit einem Hubschrauber-Partner.</span></div></div>
+        <div class="risk"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 20h18M5 20V9l7-5 7 5v11"/></svg></span><div><b>Natur &amp; Akzeptanz</b><span>Routen abseits der Wanderwege, leise Anflüge, frühzeitig mit Gemeinden und Alpenverein reden.</span></div></div>
+      </div>
+    </section>
+
+    <!-- 14 ROADMAP -->
+    <section class="slide s-night" data-theme="dark" aria-label="Roadmap">
+      <span class="eyebrow rv">Roadmap</span>
+      <h2 class="h-l rv">Erster Flug:<br><span class="hl">Sommer 2027.</span></h2>
+      <div class="road rv">
+        <div><span class="when">Q1 2027</span><b>Drohnenscheine &amp; SORA-Antrag</b><span>Gründung, Versicherung, Gespräche mit 10 Hütten</span></div>
+        <div><span class="when">Q2 2027</span><b>Testflüge mit 3 Pilothütten</b><span>Startplatz im Tal, App-Prototyp im Einsatz</span></div>
+        <div><span class="when">Sommer 2027</span><b>Saison 1: 8 Hütten im Abo</b><span>Preise und Abläufe nachschärfen</span></div>
+        <div><span class="when">Winter 27/28</span><b>Skihütten &amp; Bergbahnen</b><span>Zweite Saison im Jahr</span></div>
+        <div><span class="when">2028</span><b>Zweites Tal</b><span>2 weitere Drohnen, erster Saisonpilot</span></div>
+      </div>
+    </section>
+
+    <!-- 15 TEAM -->
+    <section class="slide s-pine" data-theme="dark" aria-label="Team">
+      <span class="eyebrow rv" style="color:var(--gold)">Das Team</span>
+      <h2 class="h-l rv">Perl &amp; Ben.</h2>
+      <p class="lead rv" style="color:rgba(241,244,239,.75)">Zwei Gründer, ein Ziel: Die Hütte soll morgen haben, was ihr heute fehlt.</p>
+      <div class="team">
+        <div class="mate rv"><span class="av" style="background:var(--orange)">TP</span><div><b>Thomas Perl</b><span>Mitgründer · macht den Drohnenschein</span></div></div>
+        <div class="mate rv"><span class="av" style="background:#2446E6">BG</span><div><b>Benjamin Gabernig</b><span>Mitgründer · Produkt &amp; App · macht den Drohnenschein</span></div></div>
+      </div>
+      <div class="rv" style="margin-top:auto;padding:16px;border-radius:20px;border:1.5px dashed rgba(241,244,239,.3);font-size:14px;line-height:1.45;color:rgba(241,244,239,.8)"><b style="color:#fff">Wir suchen:</b> einen Hubschrauber-Partner, 3 Pilothütten und einen Mentor mit Erfahrung in der Luftfahrt.</div>
+    </section>
+
+    <!-- 16 ASK / END -->
+    <section class="slide s-orange" data-theme="light" aria-label="Abschluss">
+      <div class="end-top">
+        <span class="eyebrow rv">Was wir brauchen</span>
+        <h2 class="h-l rv">Perl, Perl, Perl,<br>und scho is’ obn.</h2>
+        <div class="ask">
+          <div class="rv"><b class="num">€ 100k</b><span>Startkapital für Drohnen, Genehmigung und Startplatz</span></div>
+          <div class="rv"><b class="num">3</b><span>Pilothütten für den Sommer 2027</span></div>
+          <div class="rv"><b class="num">1</b><span>Startplatz im Tal mit Zufahrt und Strom</span></div>
+        </div>
+      </div>
+      <div class="end-art" id="endArt"></div>
+      <p class="rv" style="position:relative;z-index:1;margin-top:auto;font-family:var(--f-display);font-weight:800;font-size:22px;color:#fff;letter-spacing:-.02em">We deliver for your tomorrow.</p>
+    </section>
+
+    <!-- 17 SOURCES -->
+    <section class="slide s-night" data-theme="dark" aria-label="Quellen und Annahmen">
+      <span class="eyebrow rv">Quellen &amp; Annahmen</span>
+      <h2 class="h-m rv">Woher die Zahlen kommen.</h2>
+      <div class="srcs rv">
+        <p><b>Hüttentransport:</b> 8.000–14.000 € pro Jahr, Versorgung alle 3–4 Wochen, Hubschrauber bis 800 kg pro Flug. <a href="https://www.bergwelten.com/a/materialtransport-zur-huette-methoden-und-kosten">Bergwelten</a></p>
+        <p><b>CO₂:</b> ca. 7,3 kg pro Hubschrauber-Flugminute. <a href="https://www.alpenverein.de/artikel/so-kommt-das-essen-auf-die-hutte_ff602489-c431-4768-9776-d17570ae40d1">Deutscher Alpenverein</a></p>
+        <p><b>Drohne:</b> DJI FlyCart 30, bis 30 kg Nutzlast, bis 16 km Reichweite, ca. € 19–26k. <a href="https://www.bike-magazin.de/en/magazine/backgrounds/mountain-rescue-service-tests-dji-flycart-30-giant-drone-to-save-lives-in-mountain-accidents/">bike-magazin</a></p>
+        <p><b>Eigene Annahmen</b> (noch zu prüfen): Hubschrauber-Sonderflug ab ca. € 600, alle Preise, Nutzen für den Wirt, Kosten pro Flug, Hüttenzahlen und Drei-Jahres-Plan.</p>
+      </div>
+      <p class="note rv">Perl·Perl·Perl · Thomas Perl &amp; Benjamin Gabernig · Entwurf Dezember 2026</p>
+    </section>
+
+  </main>
+</div>
+
+<script>
+/* ---------- Illustrations ---------- */
+function rnd(seed){ let s=seed; return () => (s = (s*9301+49297) % 233280) / 233280; }
+function ridge(r, base, amp, w, h, n=10){
+  let d = `M0 ${h} L0 ${base}`;
+  for (let i=1;i<=n;i++) d += ` L${(w/n*i).toFixed(1)} ${(base - r()*amp).toFixed(1)}`;
+  return d + ` L${w} ${h} Z`;
+}
+const DRONE = (x,y,s=1) => `<g transform="translate(${x} ${y}) scale(${s})">
+  <g class="bob">
+    <line x1="0" y1="10" x2="0" y2="44" stroke="#F1F4EF" stroke-width="1.6"/>
+    <rect x="-17" y="44" width="34" height="26" rx="4" fill="#FF5A1F"/>
+    <circle cx="-7" cy="52" r="2.6" fill="#fff"/><circle cx="0" cy="50" r="2.6" fill="#fff"/><circle cx="7" cy="52" r="2.6" fill="#fff"/>
+    <path d="M-12 64h24" stroke="#fff" stroke-width="1.6" opacity=".6"/>
+    <path d="M-44 -4 L-14 4 M44 -4 L14 4" stroke="#1B2622" stroke-width="5" stroke-linecap="round"/>
+    <rect x="-18" y="-4" width="36" height="16" rx="7" fill="#22302A"/>
+    <rect x="-10" y="-1" width="20" height="5" rx="2.5" fill="#FF5A1F"/>
+    <path d="M-10 12 L-14 22 M10 12 L14 22" stroke="#22302A" stroke-width="3" stroke-linecap="round"/>
+    <rect x="-46" y="-12" width="4" height="9" rx="2" fill="#22302A"/><rect x="42" y="-12" width="4" height="9" rx="2" fill="#22302A"/>
+    <ellipse class="rotor" cx="-44" cy="-13" rx="28" ry="3.2" fill="#F1F4EF" opacity=".75"/>
+    <ellipse class="rotor" cx="44" cy="-13" rx="28" ry="3.2" fill="#F1F4EF" opacity=".75"/>
+  </g></g>`;
+const HUT = (x,y,s=1,lit=true) => `<g transform="translate(${x} ${y}) scale(${s})">
+  <path d="M-16 0 L0 -14 L16 0Z" fill="#7A3B2A"/><rect x="-13" y="0" width="26" height="15" fill="#3A2A20"/>
+  <rect x="-8" y="4" width="6" height="6" fill="${lit?'#FFC857':'#5a4a3a'}"/><rect x="3" y="5" width="5" height="10" fill="#22170F"/>
+  <rect x="7" y="-12" width="3" height="6" fill="#3A2A20"/></g>`;
+
+function cover(){
+  const W=460,H=900,r=rnd(11);
+  const stars = Array.from({length:46},()=>`<circle class="twinkle" style="animation-delay:${(r()*3).toFixed(2)}s" cx="${(r()*W).toFixed(0)}" cy="${(r()*H*.42).toFixed(0)}" r="${(r()*1.3+.3).toFixed(2)}" fill="#fff" opacity="${(r()*.6+.3).toFixed(2)}"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="dawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B1310"/><stop offset=".38" stop-color="#16263A"/><stop offset=".62" stop-color="#6A4A6B"/><stop offset=".78" stop-color="#FF8A4C"/><stop offset="1" stop-color="#FFC857"/></linearGradient>
+      <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFE7A3"/><stop offset="1" stop-color="#FFE7A3" stop-opacity="0"/></radialGradient>
+      <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B1310" stop-opacity="0"/><stop offset="1" stop-color="#0B1310" stop-opacity=".95"/></linearGradient>
+    </defs>
+    <rect width="${W}" height="${H}" fill="url(#dawn)"/>${stars}
+    <circle cx="370" cy="500" r="160" fill="url(#sun)"/>
+    <circle cx="370" cy="500" r="34" fill="#FFE7A3" opacity=".95"/>
+    <path d="${ridge(rnd(3),600,120,W,H)}" fill="#5B5470"/>
+    <path d="M0 ${H} L0 700 L70 650 L120 668 L190 560 L240 610 L300 545 L360 620 L460 590 L460 ${H}Z" fill="#33384A"/>
+    <path d="M190 560 L208 584 L196 580 L184 592 L172 578Z" fill="#E9EEF5" opacity=".85"/>
+    <path d="M300 545 L320 572 L306 568 L292 580 L280 566Z" fill="#E9EEF5" opacity=".85"/>
+    ${HUT(300,545-12,1.15)}
+    <path d="${ridge(rnd(7),760,70,W,H)}" fill="#1E3029"/>
+    <path d="M40 820 C120 760 210 690 290 560" fill="none" stroke="#FFC857" stroke-width="1.6" stroke-dasharray="4 6" class="dash" opacity=".9"/>
+    <path d="${ridge(rnd(9),830,40,W,H)}" fill="#0F1C17"/>
+    <g opacity=".9"><circle cx="40" cy="830" r="3" fill="#FFC857"/><circle cx="58" cy="838" r="2" fill="#FFC857"/><circle cx="26" cy="842" r="2" fill="#FFC857"/></g>
+    ${DRONE(190,640,1.35)}
+    <rect y="${H*.72}" width="${W}" height="${H*.28}" fill="url(#fade)"/>
+  </svg>`;
+}
+
+function routeArt(){
+  return `<svg viewBox="0 0 400 190" width="100%" height="100%" preserveAspectRatio="xMidYMax meet" aria-label="Flugweg von 812 m auf 1.842 m">
+    <defs><linearGradient id="mt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B6A50"/><stop offset="1" stop-color="#14201B"/></linearGradient></defs>
+    <path d="M0 190 L0 170 C40 168 70 160 100 146 C140 128 160 136 190 110 C220 86 240 96 270 70 C300 46 330 54 360 34 L400 28 L400 190Z" fill="url(#mt)"/>
+    <path d="M0 170 C40 168 70 160 100 146 C140 128 160 136 190 110 C220 86 240 96 270 70 C300 46 330 54 360 34 L400 28" fill="none" stroke="#7CC7A0" stroke-opacity=".5" stroke-width="1.5"/>
+    <path d="M24 160 C110 80 230 30 352 26" fill="none" stroke="#FF8A4C" stroke-width="2" stroke-dasharray="4 6" class="dash"/>
+    <circle cx="24" cy="160" r="5" fill="#F1F4EF"/>${HUT(352,20,.8)}
+    <g font-family="JetBrains Mono,monospace" font-size="11" fill="#F1F4EF">
+      <text x="10" y="184">Tal · 812 m</text><text x="392" y="56" text-anchor="end">Hütte · 1.842 m</text>
+      <text x="150" y="58" fill="#FF8A4C">4,3 km · ↑ 1.030 Hm</text></g>
+    ${DRONE(190,62,.5)}
+  </svg>`;
+}
+
+function marketArt(){
+  const r = rnd(21);
+  const valleys = [[70,120,'Tal 1','2027',true],[200,80,'Tal 2','2028',false],[330,110,'Tal 3','2029',false]];
+  return `<svg viewBox="0 0 400 200" width="100%" aria-label="Ausbau von einem Tal auf drei Täler">
+    <path d="${ridge(r,120,80,400,200,14)}" fill="#2B6A50" opacity=".6"/>
+    <path d="${ridge(r,160,50,400,200,12)}" fill="#163A2B"/>
+    <path d="M70 120 Q135 60 200 80 Q265 60 330 110" fill="none" stroke="#FFC857" stroke-width="1.5" stroke-dasharray="3 6" class="dash"/>
+    ${valleys.map(([x,y,n,yr,on])=>`<g>
+      <circle cx="${x}" cy="${y}" r="${on?22:16}" fill="${on?'#FF5A1F':'#FFC857'}" opacity="${on?.25:.18}"/>
+      <circle cx="${x}" cy="${y}" r="${on?9:7}" fill="${on?'#FF5A1F':'#FFC857'}"/>
+      <text x="${x}" y="${y+40}" text-anchor="middle" font-family="Bricolage Grotesque,system-ui" font-weight="800" font-size="15" fill="#F1F4EF">${n}</text>
+      <text x="${x}" y="${y+56}" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="11" fill="#F1F4EF" opacity=".7">${yr}</text></g>`).join('')}
+    <text x="396" y="20" text-anchor="end" font-family="JetBrains Mono,monospace" font-size="11" fill="#FFC857">→ AT · Südtirol · Bayern · CH</text>
+  </svg>`;
+}
+
+function endArt(){
+  const W=460,H=420;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path d="${ridge(rnd(5),220,120,W,H)}" fill="#E54A12"/>
+    <path d="M0 ${H} L0 300 L90 250 L150 270 L230 180 L300 240 L380 200 L460 250 L460 ${H}Z" fill="#C93C0C"/>
+    ${HUT(230,168,1.2,true)}
+    <path d="${ridge(rnd(8),340,60,W,H)}" fill="#A8300A"/>
+    ${DRONE(110,120,1.1)}
+  </svg>`;
+}
+
+document.getElementById('coverArt').innerHTML = cover();
+document.getElementById('routeArt').innerHTML = routeArt();
+document.getElementById('marketArt').innerHTML = marketArt();
+document.getElementById('endArt').innerHTML = endArt();
+(() => { const r = rnd(4), el = document.getElementById('dots'); let h='';
+  for (let i=0;i<40;i++){ h += `<i class="dr" style="left:${(1+i*2.45+r()*.8).toFixed(1)}%;opacity:${(.55+r()*.45).toFixed(2)}"></i>`; } el.innerHTML = h; })();
+
+/* ---------- Story navigation ---------- */
+const deck = document.getElementById('deck'), slides = [...deck.children], N = slides.length;
+const bars = document.getElementById('bars'), chrome = document.getElementById('chrome'), ct = document.getElementById('ct'), hint = document.getElementById('hint');
+bars.innerHTML = slides.map(()=>'<i><b></b></i>').join('');
+let cur = -1;
+function setActive(i){
+  if (i === cur) return; cur = i;
+  slides.forEach((s,k)=>s.classList.toggle('on', k===i));
+  [...bars.children].forEach((b,k)=>b.classList.toggle('done', k<=i));
+  const light = slides[i].dataset.theme === 'light';
+  bars.classList.toggle('light', light); chrome.classList.toggle('light', light);
+  ct.textContent = `${i+1}/${N}`;
+  nav.classList.toggle('light', light);
+  document.getElementById('navNum').textContent = `${i+1} / ${N}`;
+  document.getElementById('navTitle').textContent = slides[i].getAttribute('aria-label');
+  document.getElementById('navPrev').disabled = i===0;
+  const last = i===N-1;
+  document.getElementById('navNextLabel').textContent = last ? 'Von vorne' : i===0 ? 'Los geht’s' : 'Weiter';
+}
+const nav = document.getElementById('nav');
+document.getElementById('navPrev').addEventListener('click', () => go(cur-1));
+document.getElementById('navNext').addEventListener('click', () => go(cur===N-1 ? 0 : cur+1));
+let target = 0, tT;
+function go(i){ i = Math.max(0, Math.min(N-1, i)); target = i; setActive(i); deck.scrollTo({ left: i*deck.clientWidth, behavior:'smooth' }); }
+deck.addEventListener('scroll', () => { clearTimeout(tT); tT = setTimeout(() => { target = Math.round(deck.scrollLeft / deck.clientWidth); setActive(target); }, 80); }, { passive:true });
+document.getElementById('next').addEventListener('click', e => { if (e.target.closest('a')) return; go(cur+1); });
+document.getElementById('prev').addEventListener('click', () => go(cur-1));
+document.addEventListener('keydown', e => {
+  if (['ArrowRight','PageDown',' '].includes(e.key)){ e.preventDefault(); go(cur+1); }
+  if (['ArrowLeft','PageUp'].includes(e.key)){ e.preventDefault(); go(cur-1); }
+});
+addEventListener('resize', () => deck.scrollTo({ left: cur*deck.clientWidth }));
+setActive(0);
+</script>
+</body>
+</html>
