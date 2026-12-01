@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Perl·Perl·Perl</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Layout: phone column (max 440px). Map-first tracking screens with an overlapping bottom sheet (ride-hailing style),
+   food-delivery style catalog with photo-like tiles and a floating cart bar, fixed tab bar. */
+:root{
+  --bg:#FFFFFF; --bg-2:#F4F5F2; --bg-3:#ECEEEA; --ink:#101211; --ink-2:#5E6562; --ink-3:#8C9390; --line:#E7E9E5;
+  --accent:#2446E6; --accent-soft:#E8ECFF; --signal:#FF5A1F;
+  --ok:#0B8A4E; --ok-soft:#E3F5EB; --warn:#AD6500; --warn-soft:#FFF1D9;
+  --map-bg:#EEF1EA; --map-l1:#DCE1D5; --map-l2:#C9D0C1; --map-water:#D4E6F2; --map-route:#101211;
+  --t1:#FFEFD9; --t2:#E4EEFF; --t3:#E3F3E6; --t4:#FCE6EC; --t5:#EEE8FF; --t6:#FFF6CC;
+  --shadow:0 1px 2px rgba(16,18,17,.06),0 8px 28px rgba(16,18,17,.10);
+  --f:"Plus Jakarta Sans",-apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E100F; --bg-2:#181B1A; --bg-3:#222624; --ink:#F2F4F2; --ink-2:#A2A9A6; --ink-3:#727A76; --line:#272B29;
+  --accent:#7D93FF; --accent-soft:#1C2347; --signal:#FF7A45;
+  --ok:#4FD18C; --ok-soft:#12301F; --warn:#F5BB45; --warn-soft:#35290F;
+  --map-bg:#141816; --map-l1:#1F2522; --map-l2:#2A322D; --map-water:#16283A; --map-route:#F2F4F2;
+  --t1:#2C2318; --t2:#172238; --t3:#162A1C; --t4:#2E1A21; --t5:#211C38; --t6:#2C2812;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.45);
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E100F; --bg-2:#181B1A; --bg-3:#222624; --ink:#F2F4F2; --ink-2:#A2A9A6; --ink-3:#727A76; --line:#272B29;
+  --accent:#7D93FF; --accent-soft:#1C2347; --signal:#FF7A45;
+  --ok:#4FD18C; --ok-soft:#12301F; --warn:#F5BB45; --warn-soft:#35290F;
+  --map-bg:#141816; --map-l1:#1F2522; --map-l2:#2A322D; --map-water:#16283A; --map-route:#F2F4F2;
+  --t1:#2C2318; --t2:#172238; --t3:#162A1C; --t4:#2E1A21; --t5:#211C38; --t6:#2C2812;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.45);
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg-2);color:var(--ink);font-family:var(--f);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:10px}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{text-wrap:balance;letter-spacing:-.02em}
+.num{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+
+.app{max-width:440px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px));overflow-x:hidden}
+@media (min-width:600px){.app{box-shadow:var(--shadow)}}
+.pad{padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+
+/* ---------- Top bar ---------- */
+.topbar{display:flex;align-items:center;gap:10px;padding-top:calc(env(safe-area-inset-top,0px) + 12px);padding-bottom:8px}
+.topbar.float{position:absolute;inset:0 0 auto;z-index:3}
+.chip-brand{display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:99px;padding:6px 14px 6px 6px;box-shadow:var(--shadow);font-weight:800;letter-spacing:-.02em}
+.topbar:not(.float) .chip-brand{box-shadow:none;padding-left:0;background:none}
+.logo{width:30px;height:30px;flex:none}
+.avatar-btn{margin-left:auto;display:flex;align-items:center;gap:8px;background:var(--bg);border-radius:99px;padding:5px 12px 5px 5px;box-shadow:var(--shadow);font-weight:700;font-size:13px}
+.topbar:not(.float) .avatar-btn{box-shadow:none;border:1px solid var(--line)}
+.av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff;flex:none}
+.av.h{background:#2E7D5B}.av.l{background:#C2571A}.av.p{background:#2446E6}
+.chev{width:14px;height:14px;opacity:.6}
+
+/* ---------- Map ---------- */
+.mapwrap{position:relative;height:min(46vh,380px);min-height:320px;background:var(--map-bg);overflow:hidden}
+.map{position:absolute;inset:0;width:100%;height:100%;display:block}
+.map .c1{fill:none;stroke:var(--map-l1);stroke-width:1}
+.map .c2{fill:none;stroke:var(--map-l2);stroke-width:1.3}
+.map .water{fill:none;stroke:var(--map-water);stroke-width:7;stroke-linecap:round}
+.map .road{fill:none;stroke:var(--bg);stroke-width:4;stroke-linecap:round;opacity:.9}
+.map .route{fill:none;stroke:var(--map-route);stroke-width:3.5;stroke-linecap:round}
+.map .route.dim{stroke:var(--ink-3);stroke-width:2.5;stroke-dasharray:2 6}
+.map .pin-l{fill:var(--bg);filter:drop-shadow(0 2px 4px rgba(0,0,0,.18))}
+.map .pin-t{fill:var(--ink);font:700 10.5px var(--f)}
+.map .pin-s{fill:var(--ink-2);font:600 9px var(--f)}
+.map .dot{fill:var(--ink)}
+.map .dot-in{fill:var(--bg)}
+.map .drone-b{fill:var(--signal)}
+.map .drone-h{fill:var(--signal);opacity:.22}
+@media (prefers-reduced-motion:no-preference){.map .drone-h{animation:pulse 1.8s ease-in-out infinite;transform-box:fill-box;transform-origin:center}}
+@keyframes pulse{50%{transform:scale(1.9);opacity:0}}
+.map-status{position:absolute;left:50%;transform:translateX(-50%);bottom:40px;z-index:2;display:flex;align-items:center;gap:8px;background:var(--bg);padding:8px 14px;border-radius:99px;box-shadow:var(--shadow);font-weight:700;font-size:13px;white-space:nowrap}
+.live{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft)}
+
+/* ---------- Sheet body (overlapping map) ---------- */
+.sheet-body{position:relative;z-index:2;margin-top:-24px;background:var(--bg);border-radius:24px 24px 0 0;padding-top:10px;display:grid;gap:22px;padding-bottom:16px}
+.grab{width:40px;height:5px;border-radius:99px;background:var(--bg-3);margin:0 auto}
+.page{display:grid;gap:22px;padding-bottom:16px}
+.sheet-body>*,.page>*,.sheet>*,.list>*{min-width:0}
+.list{grid-template-columns:minmax(0,1fr)}
+.hs{scroll-padding-inline:20px}
+.sheet-body,.page,.sheet{grid-template-columns:minmax(0,1fr)}
+
+.title-xl{font-size:30px;font-weight:800;line-height:1.08}
+.title-l{font-size:22px;font-weight:800}
+.eyebrow{font-size:12px;font-weight:700;color:var(--ink-2);letter-spacing:.02em}
+.muted{color:var(--ink-2)}
+.small{font-size:13px}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.sec-h h2{font-size:19px;font-weight:800}
+.link{font-weight:700;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+
+/* ETA block */
+.eta-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.eta{font-size:44px;font-weight:800;letter-spacing:-.04em;line-height:1}
+.eta-unit{font-size:16px;font-weight:700;color:var(--ink-2);margin-left:6px;letter-spacing:0}
+.progress{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.progress i{height:5px;border-radius:99px;background:var(--bg-3);overflow:hidden;position:relative}
+.progress i.on{background:var(--ink)}
+.progress i.run::after{content:"";position:absolute;inset:0;width:var(--p,40%);background:var(--ink);border-radius:99px}
+.progress-l{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;font-size:11px;font-weight:600;color:var(--ink-3)}
+.progress-l .on{color:var(--ink)}
+
+.pilot{display:flex;align-items:center;gap:12px;padding:14px;border-radius:18px;background:var(--bg-2)}
+.pilot .av{width:44px;height:44px;font-size:14px}
+.grow{flex:1;min-width:0}
+.round-btn{width:40px;height:40px;border-radius:50%;background:var(--bg);display:grid;place-items:center;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.round-btn svg{width:18px;height:18px}
+
+.cargo{display:flex;flex-wrap:wrap;gap:6px}
+.cargo span{background:var(--bg-2);border-radius:99px;padding:6px 10px;font-size:13px;font-weight:600}
+
+/* "Where to" search */
+.search{display:flex;align-items:center;gap:12px;width:100%;background:var(--bg-2);border-radius:99px;padding:8px 8px 8px 18px;text-align:left}
+.search .q{flex:1;font-size:17px;font-weight:700}
+.search .when{display:flex;align-items:center;gap:6px;background:var(--bg);border-radius:99px;padding:8px 12px;font-size:13px;font-weight:700}
+.search svg{width:20px;height:20px}
+
+/* Horizontal scroller */
+.hs{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px;margin-inline:-20px;padding-inline:20px;scrollbar-width:none}
+.hs::-webkit-scrollbar{display:none}
+.hs>*{scroll-snap-align:start;flex:none}
+.qa{width:128px;text-align:left;display:grid;gap:8px}
+.qa .art{height:96px;border-radius:16px;display:grid;place-items:center}
+.qa .art svg{width:44px;height:44px}
+.qa b{font-size:14px;line-height:1.25}
+.qa span{font-size:12px;color:var(--ink-2);line-height:1.3}
+
+/* Stats strip */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:18px}
+.stats div{padding:14px 10px;text-align:center}
+.stats div+div{border-left:1px solid var(--line)}
+.stats b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em}
+.stats span{font-size:11px;color:var(--ink-2);font-weight:600}
+
+/* Trip / order cards */
+.trip{display:flex;gap:14px;align-items:center;text-align:left;width:100%}
+.trip .thumb{width:72px;height:72px;border-radius:14px;overflow:hidden;flex:none}
+.trip .thumb svg{width:100%;height:100%;display:block}
+.trip b{font-size:15px}
+.trip .meta{font-size:13px;color:var(--ink-2)}
+.list{display:grid;gap:16px}
+.divider{height:1px;background:var(--line)}
+
+.st{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.st-neu{background:var(--accent-soft);color:var(--accent)}
+.st-gepackt{background:var(--warn-soft);color:var(--warn)}
+.st-luft{background:var(--signal);color:#fff}
+.st-zu{background:var(--ok-soft);color:var(--ok)}
+
+/* ---------- Shop ---------- */
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg-2);border-radius:99px;padding:4px}
+.seg button{border-radius:99px;padding:10px;font-weight:700;font-size:14px;color:var(--ink-2)}
+.seg button[aria-pressed="true"]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.days{display:flex;gap:6px}
+.days button{flex:1;height:42px;border-radius:12px;border:1px solid var(--line);font-weight:700;font-size:13px}
+.days button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cats{gap:8px}
+.cats button{border:1px solid var(--line);border-radius:99px;padding:8px 14px;font-weight:700;font-size:14px;white-space:nowrap}
+.cats button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+.feature{width:100%;text-align:left;border-radius:22px;overflow:hidden;position:relative;display:block;color:#fff}
+.feature svg{display:block;width:100%;height:auto}
+.feature .ov{position:absolute;inset:auto 0 0;padding:16px;background:linear-gradient(transparent,rgba(0,0,0,.55));display:grid;gap:2px}
+.feature .ov b{font-size:20px;font-weight:800;letter-spacing:-.02em}
+.feature .badge-tl{position:absolute;top:12px;left:12px;background:#fff;color:#101211;font-size:12px;font-weight:800;padding:5px 10px;border-radius:99px}
+.feature .add{position:absolute;right:14px;bottom:14px;background:#fff;color:#101211;font-weight:800;font-size:14px;border-radius:99px;padding:10px 14px}
+
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 12px}
+.prod{display:grid;gap:8px;min-width:0}
+.prod .tile{position:relative;aspect-ratio:1/1;max-width:100%;border-radius:18px;display:grid;place-items:center}
+.prod .tile svg.pi{width:46%;height:46%;color:var(--ink)}
+.prod .plus{position:absolute;right:8px;bottom:8px;height:36px;min-width:36px;border-radius:99px;background:var(--bg);box-shadow:0 2px 8px rgba(0,0,0,.14);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px}
+.prod .plus svg{width:18px;height:18px}
+.prod .stepper{position:absolute;right:8px;bottom:8px;left:8px;height:36px;border-radius:99px;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:0 4px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.prod .stepper button{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:18px;font-weight:700}
+.prod .stepper span{font-weight:800}
+.prod .name{font-weight:700;font-size:14px;line-height:1.25}
+.prod .sub{font-size:12px;color:var(--ink-2)}
+.prod .heavy-tag{position:absolute;left:8px;top:8px;background:var(--bg);color:var(--warn);font-size:11px;font-weight:800;padding:4px 8px;border-radius:99px}
+.prod.heavy .tile{opacity:.65}
+
+/* Floating cart bar */
+.cartbar{position:fixed;left:50%;transform:translateX(-50%);width:min(100%,440px);bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:6;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.cartbar button{width:100%;display:flex;align-items:center;gap:12px;background:var(--ink);color:var(--bg);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow);font-weight:800;font-size:16px}
+.cartbar .count{min-width:28px;height:28px;border-radius:8px;background:color-mix(in srgb,var(--bg) 20%,transparent);display:grid;place-items:center;font-size:14px}
+@media (prefers-reduced-motion:no-preference){.cartbar{animation:rise .25s ease-out}}
+@keyframes rise{from{transform:translate(-50%,20px);opacity:0}}
+
+/* Buttons */
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:54px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:800;font-size:16px}
+.btn svg{width:20px;height:20px;flex:none}
+.btn.accent{background:var(--accent);color:#fff}
+.btn.ghost{background:var(--bg-2);color:var(--ink)}
+.btn.sm{height:42px;width:auto;padding:0 16px;font-size:14px;border-radius:12px}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+
+/* ---------- Bottom sheets ---------- */
+.scrim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.42);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:min(100%,440px);max-height:88vh;overflow:auto;background:var(--bg);border-radius:26px 26px 0 0;padding-top:10px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));display:grid;gap:18px}
+@media (prefers-reduced-motion:no-preference){.scrim{animation:fade .2s}.sheet{animation:up .28s cubic-bezier(.2,.8,.2,1)}}
+@keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(40%)}}
+.lines{display:grid;gap:10px;font-size:15px}
+.lines .row{display:flex;justify-content:space-between;gap:10px}
+.lines .tot{font-weight:800;font-size:18px;padding-top:10px;border-top:1px solid var(--line)}
+.flight{display:grid;gap:6px}
+.flight .row{display:flex;justify-content:space-between;font-size:13px;font-weight:600}
+.meter{height:8px;border-radius:99px;background:var(--bg-3);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.save{display:flex;gap:12px;align-items:center;background:var(--ok-soft);color:var(--ok);border-radius:16px;padding:14px;font-weight:700;font-size:14px}
+.save svg{width:22px;height:22px;flex:none}
+.role{display:flex;align-items:center;gap:14px;text-align:left;width:100%;padding:12px;border-radius:18px;border:1.5px solid var(--line)}
+.role[aria-pressed="true"]{border-color:var(--ink);background:var(--bg-2)}
+.role .thumb{width:56px;height:56px;border-radius:14px;overflow:hidden;flex:none}
+.role .thumb svg{width:100%;height:100%;display:block}
+
+/* ---------- Supplier ---------- */
+.pack{border:1px solid var(--line);border-radius:22px;overflow:hidden}
+.pack-h{display:flex;gap:12px;align-items:center;padding:14px}
+.pack-h .thumb{width:52px;height:52px;border-radius:12px;overflow:hidden;flex:none}
+.pack-h .thumb svg{width:100%;height:100%;display:block}
+.check{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-top:1px solid var(--line)}
+.box{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none;color:#fff}
+.box svg{width:14px;height:14px}
+.check[aria-pressed="true"] .box{background:var(--ok);border-color:var(--ok)}
+.check[aria-pressed="true"] .lbl{color:var(--ink-3);text-decoration:line-through}
+.pack-f{padding:14px;border-top:1px solid var(--line);display:grid;gap:10px}
+
+/* ---------- Pilot ---------- */
+.wx{gap:8px}
+.wx div{background:var(--bg-2);border-radius:14px;padding:10px 14px;display:grid;gap:1px;min-width:92px}
+.wx b{font-size:18px;font-weight:800}
+.wx span{font-size:11px;font-weight:600;color:var(--ink-2)}
+.job{border:1px solid var(--line);border-radius:22px;padding:14px;display:grid;gap:12px}
+.job.live-job{border-color:var(--signal);box-shadow:0 0 0 3px color-mix(in srgb,var(--signal) 18%,transparent)}
+.job .route-t{font-size:13px;color:var(--ink-2);font-weight:600}
+.logday{display:grid;gap:0}
+.logrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.logrow .ic{width:40px;height:40px;border-radius:12px;background:var(--bg-2);display:grid;place-items:center;flex:none}
+.logrow .ic svg{width:20px;height:20px}
+
+/* ---------- Tabs ---------- */
+.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(100%,440px);z-index:8;background:var(--bg);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.tabs button{flex:1;padding:10px 4px 12px;display:grid;justify-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--ink-3);position:relative}
+.tabs svg{width:24px;height:24px}
+.tabs button[aria-current="page"]{color:var(--accent)}
+.badge{position:absolute;top:6px;left:calc(50% + 8px);min-width:18px;height:18px;border-radius:99px;background:var(--signal);color:#fff;font-size:10px;font-weight:800;display:grid;place-items:center;padding:0 5px;border:2px solid var(--bg)}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 14px);z-index:30;display:flex;align-items:center;gap:10px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:16px;font-size:14px;font-weight:700;width:max-content;max-width:calc(100% - 32px);box-shadow:var(--shadow)}
+.toast svg{width:18px;height:18px;color:var(--ok);flex:none}
+@media (prefers-reduced-motion:no-preference){.toast{animation:drop .3s cubic-bezier(.2,.8,.2,1)}}
+@keyframes drop{from{transform:translate(-50%,-20px);opacity:0}}
+
+.empty{text-align:center;padding:28px 16px;border:1.5px dashed var(--line);border-radius:20px;color:var(--ink-2);font-weight:600;font-size:14px}
+footer{display:grid;gap:4px;text-align:center;padding-block:8px 4px}
+footer .slogan{font-size:18px;font-weight:800;letter-spacing:-.02em}
+footer span{font-size:12px;color:var(--ink-3)}
+footer .slogan2{font-size:15px;font-weight:700;color:var(--signal);margin-bottom:6px}
+.screen-in{animation:none}
+@media (prefers-reduced-motion:no-preference){.screen-in{animation:fadein .22s ease-out}}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="view"></div>
+  <div id="cart"></div>
+  <nav class="tabs" id="tabs" aria-label="Bereiche"></nav>
+</div>
+<div id="layer"></div>
+<div id="toastbox"></div>
+
+<script>
+/* ================= Data (Beispieldaten) ================= */
+const MAXKG = 25, FLIGHT_EUR = 89, RUSH_EUR = 25, HELI_EUR = 1450;
+const BASE = { name:'Startplatz Talboden', alt:812, x:105, y:240 };
+const HUTS = {
+  gams:  { name:'Gamskarhütte',   alt:1842, km:4.3, min:8,  x:310, y:82,  scene:1 },
+  zirb:  { name:'Zirbenalm',      alt:1610, km:3.1, min:6,  x:150, y:120, scene:2 },
+  stein: { name:'Steinbockhütte', alt:2210, km:5.8, min:11, x:325, y:190, scene:3 }
+};
+const MY_HUT = 'gams';
+const PRODUCTS = [
+  { id:'brot',   name:'Bauernbrot',            unit:'1 Laib',          kg:1.0,  cat:'Frisch',   t:'t1' },
+  { id:'milch',  name:'Frischmilch',           unit:'10-L-Kanne',      kg:10.4, cat:'Frisch',   t:'t2' },
+  { id:'eier',   name:'Eier vom Bauern',       unit:'60 Stück',        kg:3.8,  cat:'Frisch',   t:'t6' },
+  { id:'kaese',  name:'Bergkäse',              unit:'2-kg-Laib',       kg:2.0,  cat:'Frisch',   t:'t1' },
+  { id:'kaffee', name:'Kaffeebohnen',          unit:'2-kg-Sack',       kg:2.0,  cat:'Vorrat',   t:'t4' },
+  { id:'mehl',   name:'Mehl',                  unit:'10-kg-Sack',      kg:10.0, cat:'Vorrat',   t:'t6' },
+  { id:'gas',    name:'Gasflasche',            unit:'11 kg Füllung',   kg:24.0, cat:'Technik',  t:'t5' },
+  { id:'pumpe',  name:'Ersatzteil Pumpe',      unit:'Wasserpumpe',     kg:6.5,  cat:'Technik',  t:'t2' },
+  { id:'erste',  name:'Erste-Hilfe-Set',       unit:'Nachschub',       kg:1.2,  cat:'Notfall',  t:'t4' },
+  { id:'fass',   name:'Bierfass',              unit:'50 L',            kg:62.0, cat:'Getränke', t:'t3', heavy:true },
+  { id:'kisten', name:'Getränkepalette',       unit:'20 Kisten',       kg:340,  cat:'Getränke', t:'t3', heavy:true }
+];
+const P = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
+const BUNDLE = [['brot',6],['milch',1],['eier',1],['kaese',1]];
+const now = Date.now(), MIN = 60e3;
+
+const S = {
+  role:'huette', tab:{ huette:'start', lieferant:'packen', pilot:'heute' },
+  cart:{}, mode:'eilig', days:['Mo','Do'], cat:'Alle', seq:1046, sheet:null,
+  orders:[
+    { id:'A-1041', hut:'gams',  type:'eilig', items:[['brot',4],['milch',1]], status:'luft', start:now-3*MIN, eta:now+5*MIN+20e3, packed:{}, drone:'Perl 2' },
+    { id:'A-1043', hut:'zirb',  type:'eilig', items:[['gas',1]], status:'gepackt', packed:{0:true} },
+    { id:'A-1044', hut:'gams',  type:'dauer', days:['Mo','Do'], items:[['brot',6],['eier',1],['kaese',1]], status:'neu', packed:{} },
+    { id:'A-1045', hut:'stein', type:'eilig', items:[['pumpe',1],['erste',1]], status:'neu', packed:{} },
+    { id:'A-1039', hut:'gams',  type:'eilig', items:[['kaffee',2],['eier',1]], status:'zu', done:'Gestern, 16:40', packed:{} },
+    { id:'A-1036', hut:'gams',  type:'leergut', items:[], note:'Leergut & Müll', kg:16, status:'zu', done:'Mo, 17:20', packed:{} }
+  ],
+  log:[
+    { t:'08:12', hut:'zirb',  kg:18.6, dur:'6:40',  dir:'up' },
+    { t:'07:41', hut:'gams',  kg:21.0, dur:'8:15',  dir:'up' },
+    { t:'07:05', hut:'stein', kg:9.3,  dur:'11:02', dir:'up' }
+  ]
+};
+
+/* ================= Helpers ================= */
+const fmt = (n,d=1) => n.toLocaleString('de-AT',{maximumFractionDigits:d});
+const eur = n => '€ ' + n.toLocaleString('de-AT');
+const clock = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+const hhmm = t => new Date(t).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
+const orderKg = o => o.kg ?? o.items.reduce((s,[id,q]) => s + P[id].kg*q, 0);
+const itemsText = o => o.note ?? o.items.map(([id,q]) => `${q}× ${P[id].name}`).join(', ');
+const STATUS = { neu:'Bestätigt', gepackt:'Startklar', luft:'In der Luft', zu:'Zugestellt' };
+const st = s => `<span class="st st-${s}">${STATUS[s]}</span>`;
+function flights(units){
+  const bins = [];
+  units.slice().sort((a,b)=>b-a).forEach(kg => { const i = bins.findIndex(x => x+kg <= MAXKG); i>=0 ? bins[i]+=kg : bins.push(kg); });
+  return bins;
+}
+const unitsOf = items => items.flatMap(([id,q]) => Array(q).fill(P[id].kg));
+const orderFlights = o => o.kg ? flights([o.kg]) : flights(unitsOf(o.items));
+
+/* ================= Icons ================= */
+const I = {
+  home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/>',
+  bag:'<path d="M5 8h14l-1 12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  receipt:'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  box:'<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  drone:'<circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="m7 7 3 3m7-3-3 3m-7 7 3-3m7 3-3-3"/><rect x="10" y="10" width="4" height="4" rx="1"/>',
+  book:'<path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z"/><path d="M4 17a3 3 0 0 1 3-3h11"/>',
+  bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  repeat:'<path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  down:'<path d="M12 4v14m-6-6 6 6 6-6"/>',
+  heli:'<path d="M3 5h18M12 5v4"/><path d="M5 13a7 4 0 0 0 7 4h4a3 3 0 0 0 0-6H7a2 2 0 0 0-2 2z"/><path d="m9 17-1 3m7-3 1 3M6 20h12"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  chevd:'<path d="m6 9 6 6 6-6"/>',
+  phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+  chat:'<path d="M4 5h16v11H8l-4 4z"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  check:'<path d="m5 12 5 5L20 7"/>',
+  leaf:'<path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15"/><path d="M5 19 13 11"/>',
+  up:'<path d="M12 20V6m-6 6 6-6 6 6"/>',
+  close:'<path d="M6 6l12 12M18 6 6 18"/>'
+};
+const ic = (n,w=1.9) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`;
+const PI = {
+  brot:'<path d="M4 13c0-4 3.6-7 8-7s8 3 8 7v5H4z"/><path d="m9 9 1 3m3-3.5 1 3m3-1.5.5 2"/>',
+  milch:'<path d="M8 3h8v3l2 3v12H6V9l2-3z"/><path d="M6 12h12"/>',
+  eier:'<ellipse cx="9" cy="14" rx="4" ry="5"/><ellipse cx="16" cy="12" rx="3.5" ry="4.5"/>',
+  kaese:'<path d="m3 17 9-10 9 10z"/><circle cx="10" cy="14" r="1"/><circle cx="14.5" cy="15" r="1.2"/>',
+  kaffee:'<path d="M5 9h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16M9 3c-1 1.5 1 2.5 0 4m4-4c-1 1.5 1 2.5 0 4"/>',
+  mehl:'<path d="M7 4h10l-1 3 2 3v10H6V10l2-3z"/><path d="M9 13h6m-6 3h4"/>',
+  gas:'<rect x="7" y="7" width="10" height="14" rx="4"/><path d="M10 7V4h4v3M7 12h10"/>',
+  pumpe:'<path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17l3 3 5.2-5.2a4 4 0 0 0 5.3-5.3l-2.5 2.5-2.5-.5-.5-2.5z"/>',
+  erste:'<rect x="4" y="7" width="16" height="12" rx="2"/><path d="M9 7V5h6v2m-3 3v6m-3-3h6"/>',
+  fass:'<path d="M7 4h10c1.5 3 1.5 13 0 16H7C5.5 17 5.5 7 7 4z"/><path d="M6.2 9h11.6M6.2 15h11.6"/>',
+  kisten:'<rect x="3" y="11" width="8" height="8" rx="1"/><rect x="13" y="11" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/>'
+};
+const pic = id => `<svg class="pi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PI[id]}</svg>`;
+const LOGO = `<svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#101211"/><path d="M6 31 16 18l5 6 5-8 8 15z" fill="#fff"/><circle cx="12" cy="10.5" r="3" fill="#FF5A1F"/><circle cx="20" cy="8.5" r="3" fill="#FF5A1F"/><circle cx="28" cy="10.5" r="3" fill="#FF5A1F"/></svg>`;
+
+/* ================= Illustrations ================= */
+/* Alpine scene "photo" for huts and features: sky gradient, sun, three ridge layers, tiny hut. Fixed palette = illustration. */
+const PAL = {
+  1:{ sky:['#9FD0F0','#E8F4FB'], sun:'#FFE7A3', r:['#9DB8C7','#5F8F7B','#2F5D4A'] },
+  2:{ sky:['#FFB98A','#FFE6C9'], sun:'#FFF4D6', r:['#C79A8E','#8A7363','#4E4A3A'] },
+  3:{ sky:['#7E9CE8','#D9E2FB'], sun:'#FFFFFF', r:['#B3BFE0','#7387B8','#3B4C7A'] },
+  4:{ sky:['#6FC3B2','#DDF3EC'], sun:'#FFF8DC', r:['#A9CFC0','#5E9C86','#2D5E50'] }
+};
+function rnd(seed){ let s = seed*9301+49297; return () => ((s = (s*9301+49297) % 233280) / 233280); }
+function ridge(r, base, amp, w, h){
+  let d = `M0 ${h} L0 ${base}`; const n = 9;
+  for (let i=1;i<=n;i++){ d += ` L${(w/n*i).toFixed(1)} ${(base - r()*amp).toFixed(1)}`; }
+  return d + ` L${w} ${h} Z`;
+}
+function scene(k, w=160, h=160, hut=true){
+  const p = PAL[k] || PAL[1], r = rnd(k*7+3), id = 'g'+k+'_'+w+'_'+Math.round(r()*1e5);
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${p.sky[0]}"/><stop offset="1" stop-color="${p.sky[1]}"/></linearGradient></defs>
+    <rect width="${w}" height="${h}" fill="url(#${id})"/>
+    <circle cx="${w*.72}" cy="${h*.28}" r="${h*.11}" fill="${p.sun}"/>
+    <path d="${ridge(r,h*.55,h*.28,w,h)}" fill="${p.r[0]}"/>
+    <path d="${ridge(r,h*.72,h*.22,w,h)}" fill="${p.r[1]}"/>
+    ${hut?`<g transform="translate(${w*.38} ${h*.6})"><path d="M0 10 L9 2 L18 10 Z" fill="#7A3B2A"/><rect x="2" y="10" width="14" height="9" fill="#F4E3C8"/><rect x="7" y="13" width="4" height="6" fill="#7A3B2A"/></g>`:''}
+    <path d="${ridge(r,h*.86,h*.12,w,h)}" fill="${p.r[2]}"/>
+  </svg>`;
+}
+
+/* Topographic map: contour rings around peaks, a river, valley road, routes, pins, drones */
+const PEAKS = [[318,70,9,1.2],[210,120,6,2.1],[360,210,7,3.3],[110,70,5,4.4],[260,250,4,5.1]];
+function contours(){
+  let out = '';
+  PEAKS.forEach(([cx,cy,n,sd]) => {
+    for (let k=1;k<=n;k++){
+      const R = k*15; let d='';
+      for (let a=0;a<=64;a++){
+        const t = a/64*Math.PI*2;
+        const rr = R*(1 + .16*Math.sin(3*t+sd) + .09*Math.sin(5*t+sd*2) + .05*Math.cos(7*t+sd*3));
+        d += (a?'L':'M') + (cx+Math.cos(t)*rr*1.15).toFixed(1) + ' ' + (cy+Math.sin(t)*rr*.85).toFixed(1);
+      }
+      out += `<path class="${k%4===0?'c2':'c1'}" d="${d}Z"/>`;
+    }
+  });
+  return out;
+}
+const CONT = contours();
+const routeD = h => { const mx=(BASE.x+h.x)/2, my=(BASE.y+h.y)/2; return `M${BASE.x} ${BASE.y} Q${mx-40} ${my-50} ${h.x} ${h.y}`; };
+function pin(x,y,title,sub,anchor='start'){
+  const w = Math.max(title.length, sub.length)*6.1 + 20, ox = anchor==='end' ? -w-10 : 12;
+  return `<g><circle class="dot" cx="${x}" cy="${y}" r="7"/><circle class="dot-in" cx="${x}" cy="${y}" r="2.6"/>
+    <rect class="pin-l" x="${x+ox}" y="${y-19}" width="${w}" height="34" rx="10"/>
+    <text class="pin-t" x="${x+ox+10}" y="${y-3}">${title}</text><text class="pin-s" x="${x+ox+10}" y="${y+9}">${sub}</text></g>`;
+}
+function mapSVG(hutIds, liveIds){
+  const routes = hutIds.map(k => `<path id="r-${k}" class="route ${liveIds.some(id=>S.orders.find(o=>o.id===id).hut===k)?'':'dim'}" d="${routeD(HUTS[k])}"/>`).join('');
+  const pins = hutIds.map(k => { const h=HUTS[k]; return pin(h.x,h.y,h.name,`${fmt(h.alt,0)} m`, h.x>220?'end':'start'); }).join('');
+  const drones = liveIds.map(id => `<g class="dm" data-o="${id}"><circle class="drone-h" r="13"/><circle class="drone-b" r="9"/><g transform="translate(-6 -6) scale(.5)" stroke="#fff" fill="none" stroke-width="2.4" stroke-linecap="round">${I.drone}</g></g>`).join('');
+  return `<svg class="map" viewBox="0 0 420 320" preserveAspectRatio="xMidYMid slice" aria-label="Karte mit Flugroute">
+    ${CONT}
+    <path class="water" d="M-10 290 C60 270 90 300 150 285 S260 300 430 270"/>
+    <path class="road" d="M-10 255 C40 250 60 246 ${BASE.x} ${BASE.y} S160 262 220 280"/>
+    ${routes}
+    ${pin(BASE.x,BASE.y,'Startplatz Tal',`${fmt(BASE.alt,0)} m`)}
+    ${pins}${drones}
+  </svg>`;
+}
+
+/* ================= Shared pieces ================= */
+const ROLE = {
+  huette:   { av:'h', ini:'GK', label:'Gamskarhütte', tag:'Hütte',     desc:'Bestellen und Lieferung live verfolgen', sc:1 },
+  lieferant:{ av:'l', ini:'TL', label:'Tal-Großhandel', tag:'Lieferant', desc:'Packliste abhaken und am Startplatz übergeben', sc:2 },
+  pilot:    { av:'p', ini:'BG', label:'Ben (Pilot)', tag:'Pilot',     desc:'Flüge starten, Wetter, Flugbuch', sc:3 }
+};
+function topbar(float){
+  const r = ROLE[S.role];
+  return `<div class="topbar pad ${float?'float':''}">
+    <div class="chip-brand">${LOGO}<span>Perl·Perl·Perl</span></div>
+    <button class="avatar-btn" data-a="sheet:role" aria-label="Ansicht wechseln"><span class="av ${r.av}">${r.ini}</span>${r.tag}<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">${I.chevd}</svg></button>
+  </div>`;
+}
+const footer = () => `<footer class="pad"><div class="slogan">We deliver for your tomorrow.</div><div class="slogan2">Perl, Perl, Perl, und scho is’ obn.</div><span>Perl·Perl·Perl · gegründet von Thomas Perl &amp; Benjamin Gabernig</span><span>Prototyp · alle Daten sind Beispiele</span></footer>`;
+function tripRow(o){
+  const h = HUTS[o.hut];
+  const when = o.status==='zu' ? o.done : o.status==='luft' ? `<span data-eta="${o.id}">unterwegs</span>` : o.type==='dauer' ? `Jeden ${o.days.join(' & ')}, 07:00` : 'Heute';
+  return `<div class="trip"><div class="thumb">${o.type==='leergut' ? scene(4,72,72,false) : scene(h.scene,72,72)}</div>
+    <div class="grow"><div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><b>${o.type==='leergut'?'Leergut-Abholung':o.type==='dauer'?'Dauerauftrag':'Lieferung'}</b>${st(o.status)}</div>
+    <div class="meta" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${itemsText(o)}</div>
+    <div class="meta num">${when} · ${fmt(orderKg(o))} kg</div></div></div>`;
+}
+
+/* ================= Hut views ================= */
+function vHutStart(){
+  const h = HUTS[MY_HUT];
+  const active = S.orders.find(o => o.hut===MY_HUT && o.status==='luft');
+  const upcoming = S.orders.filter(o => o.hut===MY_HUT && (o.status==='neu'||o.status==='gepackt'));
+  const status = active ? `<div style="display:grid;gap:16px">
+      <div class="eta-row"><div><div class="eyebrow">Landet an der ${h.name}</div><div class="eta num"><span id="eta">5:00</span><span class="eta-unit">min</span></div></div>
+      <div class="muted small" style="text-align:right">Ankunft ca.<br><b style="color:var(--ink);font-size:16px" class="num">${hhmm(active.eta)}</b></div></div>
+      <div><div class="progress"><i class="on"></i><i class="on"></i><i class="run" id="prog"></i><i></i></div>
+      <div class="progress-l" style="margin-top:6px"><span class="on">Bestellt</span><span class="on">Gepackt</span><span class="on">In der Luft</span><span id="pl4">Gelandet</span></div></div>
+      <div class="pilot"><span class="av p">TP</span><div class="grow"><b>Thomas fliegt „${active.drone||'Perl 1'}“</b><div class="muted small">${fmt(orderKg(active))} von ${MAXKG} kg · ${fmt(h.km)} km · ↑ ${fmt(h.alt-BASE.alt,0)} Hm</div></div>
+      <button class="round-btn" aria-label="Nachricht an Pilot" data-a="toast:Chat kommt in der echten App">${ic('chat')}</button></div>
+      <div class="cargo">${active.items.map(([id,q])=>`<span>${q}× ${P[id].name}</span>`).join('')}</div>
+    </div>` : `<div><div class="eyebrow">${h.name} · ${fmt(h.alt,0)} m</div><h1 class="title-xl">Servus! Was fehlt heute auf der Hütte?</h1></div>`;
+  return `<div class="mapwrap">${topbar(true)}${mapSVG([MY_HUT], active?[active.id]:[])}
+      ${active?'':`<div class="map-status"><span class="live"></span>Flugbetrieb frei · nächster Abflug 10:30</div>`}</div>
+    <div class="sheet-body pad screen-in">
+      <div class="grab"></div>
+      ${status}
+      <button class="search" data-a="order:eilig">${ic('search')}<span class="q">Was brauchst du?</span><span class="when">${ic('clock')}Jetzt</span></button>
+      <div class="hs">
+        ${qa('bolt','t4','Eilbestellung','Landet meist in unter 1 Std.','order:eilig')}
+        ${qa('repeat','t2','Dauerauftrag','Brot & Milch fix an deinen Tagen','order:dauer')}
+        ${qa('down','t3','Leergut & Müll','Wir fliegen es ins Tal','leergut')}
+        ${qa('heli','t5','Schwere Fracht','Über 25 kg, per Hubschrauber','sheet:heavy')}
+      </div>
+      <div class="sec-h"><h2>Geplant</h2><button class="link" data-a="tab:auftraege">Alle ansehen</button></div>
+      <div class="list">${upcoming.length ? upcoming.map(tripRow).join('<div class="divider"></div>') : `<div class="empty">Nichts geplant. Bestell bis 07:00 Uhr für heute.</div>`}</div>
+      <div class="sec-h"><h2>Diese Saison</h2><span class="muted small">Beispielwerte</span></div>
+      <div class="stats"><div><b class="num">38</b><span>Drohnenflüge</span></div><div><b class="num">−4</b><span>Hubschrauber</span></div><div><b class="num">€ 3.900</b><span>gespart</span></div></div>
+    </div>${footer()}`;
+}
+const qa = (i,t,b,s,a) => `<button class="qa" data-a="${a}"><div class="art" style="background:var(--${t})">${ic(i,1.6)}</div><b>${b}</b><span>${s}</span></button>`;
+
+function vHutShop(){
+  const cats = ['Alle', ...new Set(PRODUCTS.map(p=>p.cat))];
+  const list = PRODUCTS.filter(p => S.cat==='Alle' || p.cat===S.cat);
+  const bundleKg = BUNDLE.reduce((s,[id,q])=>s+P[id].kg*q,0);
+  return `${topbar(false)}<div class="page pad screen-in">
+    <div><div class="eyebrow">Liefern an Gamskarhütte · ${fmt(HUTS[MY_HUT].alt,0)} m</div><h1 class="title-xl">Bestellen</h1></div>
+    <div class="seg" role="group" aria-label="Lieferart"><button data-a="mode:eilig" aria-pressed="${S.mode==='eilig'}">Eilig · heute</button><button data-a="mode:dauer" aria-pressed="${S.mode==='dauer'}">Dauerauftrag</button></div>
+    ${S.mode==='dauer' ? `<div style="display:grid;gap:8px"><div class="muted small">Jede Woche an diesen Tagen, Abflug 07:00</div><div class="days">${['Mo','Di','Mi','Do','Fr','Sa','So'].map(d=>`<button data-a="day:${d}" aria-pressed="${S.days.includes(d)}">${d}</button>`).join('')}</div></div>` : ''}
+    <button class="feature" data-a="bundle">${scene(1,400,220,true)}
+      <span class="badge-tl">Passt in 1 Flug</span>
+      <div class="ov"><b>Hüttenfrühstück</b><span class="small">6 Brot, Milch, 60 Eier, Bergkäse · ${fmt(bundleKg)} kg</span></div>
+      <span class="add">+ Hinzufügen</span></button>
+    <div class="hs cats">${cats.map(c=>`<button data-a="cat:${c}" aria-pressed="${S.cat===c}">${c}</button>`).join('')}</div>
+    <div class="grid">${list.map(prodCard).join('')}</div>
+    <p class="muted small">Beispielpreise: ${eur(FLIGHT_EUR)} pro Flug bis 25 kg. Ein Hubschrauber-Rotationsflug kostet zum Vergleich ab ca. ${eur(HELI_EUR)}.</p>
+  </div>${footer()}`;
+}
+function prodCard(p){
+  const q = S.cart[p.id]||0;
+  const ctrl = p.heavy ? `<span class="heavy-tag">Nur Hubschrauber</span><button class="plus" data-a="sheet:heavy" aria-label="${p.name} per Hubschrauber anfragen" style="padding:0 12px;font-size:12px">Anfragen</button>`
+    : q ? `<div class="stepper"><button data-a="dec:${p.id}" aria-label="${p.name} weniger">−</button><span class="num">${q}</span><button data-a="inc:${p.id}" aria-label="${p.name} mehr">+</button></div>`
+    : `<button class="plus" data-a="inc:${p.id}" aria-label="${p.name} hinzufügen">${ic('plus',2.4)}</button>`;
+  return `<div class="prod ${p.heavy?'heavy':''}"><div class="tile" style="background:var(--${p.t})">${pic(p.id)}${ctrl}</div>
+    <div><div class="name">${p.name}</div><div class="sub num">${p.unit} · ${fmt(p.kg)} kg</div></div></div>`;
+}
+function cartBar(){
+  if (!(S.role==='huette' && S.tab.huette==='bestellen')) return '';
+  const units = unitsOf(Object.entries(S.cart)); if (!units.length) return '';
+  const bins = flights(units), n = units.length;
+  const price = bins.length*FLIGHT_EUR + (S.mode==='eilig'?RUSH_EUR:0);
+  return `<div class="cartbar"><button data-a="sheet:cart"><span class="count num">${n}</span><span class="grow" style="text-align:left">Warenkorb ansehen</span><span class="num">${eur(price)}</span></button></div>`;
+}
+
+function vHutOrders(){
+  const mine = S.orders.filter(o => o.hut===MY_HUT);
+  const up = mine.filter(o=>o.status!=='zu'), past = mine.filter(o=>o.status==='zu');
+  const ord = { luft:0, gepackt:1, neu:2 };
+  return `${topbar(false)}<div class="page pad screen-in">
+    <h1 class="title-xl">Lieferungen</h1>
+    <div class="sec-h"><h2>Aktuell</h2></div>
+    <div class="list">${up.length? up.sort((a,b)=>ord[a.status]-ord[b.status]).map(tripRow).join('<div class="divider"></div>') : '<div class="empty">Keine offenen Lieferungen.</div>'}</div>
+    <div class="sec-h"><h2>Vergangen</h2></div>
+    <div class="list">${past.map(tripRow).join('<div class="divider"></div>')}</div>
+  </div>${footer()}`;
+}
+
+/* ================= Supplier views ================= */
+function vPack(){
+  const todo = S.orders.filter(o => o.status==='neu' && o.type!=='leergut');
+  return `${topbar(false)}<div class="page pad screen-in">
+    <div><div class="eyebrow">Abgabe am ${BASE.name}</div><h1 class="title-xl">Heute packen</h1></div>
+    <div class="list">${todo.length ? todo.map(o => {
+      const h = HUTS[o.hut], done = o.items.filter((_,i)=>o.packed[i]).length, all = done===o.items.length, nf = orderFlights(o).length;
+      return `<article class="pack">
+        <div class="pack-h"><div class="thumb">${scene(h.scene,52,52)}</div><div class="grow"><b>${h.name}</b><div class="muted small num">${o.id} · ${o.type==='dauer'?'Dauerauftrag':'Eilig'} · ${fmt(orderKg(o))} kg · ${nf} ${nf===1?'Flug':'Flüge'}</div></div><span class="st st-neu num">${done}/${o.items.length}</span></div>
+        ${o.items.map(([id,q],i)=>`<button class="check" data-a="pack:${o.id}:${i}" aria-pressed="${!!o.packed[i]}"><span class="box">${o.packed[i]?ic('check',3):''}</span><span class="lbl grow"><b>${q}×</b> ${P[id].name} <span class="muted small">${P[id].unit}</span></span><span class="muted small num">${fmt(P[id].kg*q)} kg</span></button>`).join('')}
+        <div class="pack-f"><button class="btn" data-a="handover:${o.id}" ${all?'':'disabled'}>${all?'Am Startplatz übergeben':'Erst alles abhaken'}</button></div>
+      </article>`;}).join('') : `<div class="empty">Alles gepackt. Neue Bestellungen erscheinen hier automatisch.</div>`}</div>
+  </div>${footer()}`;
+}
+function vSupHist(){
+  const done = S.orders.filter(o => o.status!=='neu' && o.type!=='leergut');
+  return `${topbar(false)}<div class="page pad screen-in"><h1 class="title-xl">Übergeben</h1>
+    <div class="list">${done.map(tripRow).join('<div class="divider"></div>')}</div></div>${footer()}`;
+}
+
+/* ================= Pilot views ================= */
+function vPilot(){
+  const q = S.orders.filter(o => o.status==='luft' || o.status==='gepackt' || (o.type==='leergut' && o.status==='neu'));
+  const live = q.filter(o=>o.status==='luft').map(o=>o.id);
+  const waiting = S.orders.filter(o => o.status==='neu' && o.type!=='leergut').length;
+  return `<div class="mapwrap">${topbar(true)}${mapSVG(Object.keys(HUTS), live)}
+      <div class="map-status"><span class="live"></span>Flugbetrieb frei · Böen unter 40 km/h</div></div>
+    <div class="sheet-body pad screen-in"><div class="grab"></div>
+      <div><div class="eyebrow">${BASE.name} · ${fmt(BASE.alt,0)} m</div><h1 class="title-xl">Servus Ben, ${q.length} ${q.length===1?'Flug':'Flüge'} bereit</h1></div>
+      <div class="hs wx">
+        <div><b class="num">14</b><span>Wind km/h</span></div><div><b class="num">27</b><span>Böen km/h</span></div>
+        <div><b class="num">3°</b><span>Temperatur</span></div><div><b class="num">2.400</b><span>Wolken m</span></div><div><b class="num">15</b><span>Sicht km</span></div>
+      </div>
+      <div class="sec-h"><h2>Warteschlange</h2><span class="muted small">${waiting} noch beim Packen</span></div>
+      <div class="list">${q.length ? q.sort((a,b)=>(b.status==='luft')-(a.status==='luft')).map(job).join('') : '<div class="empty">Keine Flüge bereit. Gönn dir einen Kaffee.</div>'}</div>
+    </div>${footer()}`;
+}
+function job(o){
+  const h = HUTS[o.hut], kg = orderKg(o), bins = orderFlights(o), down = o.type==='leergut', live = o.status==='luft';
+  return `<article class="job ${live?'live-job':''}">
+    <div class="trip"><div class="thumb" style="width:56px;height:56px">${down?scene(4,56,56,false):scene(h.scene,56,56)}</div>
+      <div class="grow"><div style="display:flex;justify-content:space-between;gap:8px"><b>${h.name}</b>${st(o.status)}</div>
+      <div class="route-t num">${down?`${fmt(h.alt,0)} m → Tal`:`Tal → ${fmt(h.alt,0)} m`} · ${fmt(h.km)} km · ${h.min} min</div>
+      <div class="meta">${down?'↓ Rückflug · ':''}${itemsText(o)}</div></div></div>
+    ${bins.map((b,i)=>`<div class="flight"><div class="row"><span>${bins.length>1?`Flug ${i+1}`:'Nutzlast'}</span><span class="num">${fmt(b)} / ${MAXKG} kg</span></div><div class="meter"><i style="width:${b/MAXKG*100}%"></i></div></div>`).join('')}
+    ${live ? `<div style="display:flex;gap:10px;align-items:center"><div class="grow"><div class="muted small">Landung in</div><b class="num" style="font-size:22px" data-eta="${o.id}">–</b></div><button class="btn sm" data-a="land:${o.id}">${ic('check',2.4)}Gelandet</button></div>`
+      : `<button class="btn accent" data-a="start:${o.id}">${ic('up',2.4)}Flug starten</button>`}
+  </article>`;
+}
+function vLog(){
+  const tot = S.log.reduce((s,l)=>s+l.kg,0);
+  return `${topbar(false)}<div class="page pad screen-in"><h1 class="title-xl">Flugbuch</h1>
+    <div class="stats"><div><b class="num">${S.log.length}</b><span>Flüge heute</span></div><div><b class="num">${fmt(tot)}</b><span>kg geliefert</span></div><div><b class="num">0</b><span>Vorfälle</span></div></div>
+    <div class="sec-h"><h2>Heute</h2></div>
+    <div class="logday">${S.log.map(l=>`<div class="logrow"><div class="ic">${ic(l.dir==='up'?'up':'down')}</div><div class="grow"><b>${HUTS[l.hut].name}</b><div class="muted small">${l.dir==='up'?'Lieferung hinauf':'Leergut ins Tal'} · ${fmt(l.kg)} kg</div></div><div style="text-align:right"><b class="num">${l.t}</b><div class="muted small num">${l.dur} min</div></div></div>`).join('')}</div>
+    <p class="muted small">Jeder Flug wird automatisch protokolliert. Das braucht ihr auch für Austro Control.</p>
+  </div>${footer()}`;
+}
+
+/* ================= Sheets ================= */
+function sheetHTML(){
+  if (!S.sheet) return '';
+  let body = '';
+  if (S.sheet==='cart'){
+    const items = Object.entries(S.cart), units = unitsOf(items), bins = flights(units), kg = units.reduce((a,b)=>a+b,0);
+    const fl = bins.length*FLIGHT_EUR, rush = S.mode==='eilig'?RUSH_EUR:0, total = fl+rush, heli = HELI_EUR;
+    body = `<div class="sec-h"><h2 class="title-l">Dein Warenkorb</h2><button class="round-btn" data-a="close" aria-label="Schließen">${ic('close')}</button></div>
+      <div class="list" style="gap:10px">${items.map(([id,q])=>`<div class="trip"><div class="thumb" style="width:48px;height:48px;background:var(--${P[id].t});display:grid;place-items:center">${pic(id)}</div><div class="grow"><b>${P[id].name}</b><div class="meta num">${q}× ${P[id].unit} · ${fmt(P[id].kg*q)} kg</div></div></div>`).join('')}</div>
+      <div class="divider"></div>
+      <div style="display:grid;gap:12px"><div class="eyebrow">So fliegen wir es hinauf</div>
+      ${bins.map((b,i)=>`<div class="flight"><div class="row"><span>Flug ${i+1}</span><span class="num">${fmt(b)} / ${MAXKG} kg</span></div><div class="meter"><i style="width:${b/MAXKG*100}%"></i></div></div>`).join('')}</div>
+      <div class="lines">
+        <div class="row"><span class="muted">${bins.length} ${bins.length===1?'Flug':'Flüge'} × ${eur(FLIGHT_EUR)}</span><span class="num">${eur(fl)}</span></div>
+        ${rush?`<div class="row"><span class="muted">Eilzuschlag</span><span class="num">${eur(rush)}</span></div>`:`<div class="row"><span class="muted">Dauerauftrag ${S.days.join(', ')}</span><span class="num">pro Lieferung</span></div>`}
+        <div class="row tot"><span>Gesamt</span><span class="num">${eur(total)}</span></div>
+      </div>
+      <div class="save">${ic('leaf')}<span>Mit dem Hubschrauber ab ${eur(heli)}. Du sparst ca. ${eur(heli-total)} und viel CO₂.</span></div>
+      <button class="btn" data-a="send" ${S.mode==='dauer'&&!S.days.length?'disabled':''}>${S.mode==='eilig'?`Bestellen · ${eur(total)}`:'Dauerauftrag starten'}</button>`;
+  } else if (S.sheet==='heavy'){
+    body = `<div class="feature" style="color:#fff">${scene(3,400,180,true)}<div class="ov"><b>Schwere Fracht</b><span class="small">Saisonstart, Getränkepaletten, Baumaterial</span></div></div>
+      <p>Alles über 25 kg pro Stück schafft die Drohne nicht. Dafür organisieren wir einen Partner-Hubschrauber und bündeln die Flüge mit anderen Hütten im Tal.</p>
+      <div class="save">${ic('leaf')}<span>Geteilte Rotation: im Schnitt 30–40 % günstiger als ein eigener Flug (Beispielwert).</span></div>
+      <button class="btn" data-a="heavyreq">Angebot anfragen</button><button class="btn ghost" data-a="close">Später</button>`;
+  } else if (S.sheet==='role'){
+    body = `<div class="sec-h"><h2 class="title-l">Ansicht wechseln</h2><button class="round-btn" data-a="close" aria-label="Schließen">${ic('close')}</button></div>
+      <p class="muted small">Im Prototyp kannst du alle drei Seiten ausprobieren. Bestellungen wandern live zwischen ihnen.</p>
+      <div class="list" style="gap:10px">${Object.entries(ROLE).map(([k,r])=>`<button class="role" data-a="role:${k}" aria-pressed="${S.role===k}"><div class="thumb">${scene(r.sc,56,56)}</div><div class="grow"><b>${r.tag}</b><div class="muted small">${r.desc}</div></div><span class="av ${r.av}">${r.ini}</span></button>`).join('')}</div>`;
+  }
+  return `<div class="scrim" data-a="close"><div class="sheet pad" role="dialog" aria-modal="true" data-stop><div class="grab"></div>${body}</div></div>`;
+}
+
+/* ================= Render & loop ================= */
+const TABS = {
+  huette:   [['start','Start','home'],['bestellen','Bestellen','bag'],['auftraege','Lieferungen','receipt']],
+  lieferant:[['packen','Packen','box'],['verlauf','Übergeben','clock']],
+  pilot:    [['heute','Flüge','drone'],['flugbuch','Flugbuch','book']]
+};
+const VIEWS = { huette:{start:vHutStart,bestellen:vHutShop,auftraege:vHutOrders}, lieferant:{packen:vPack,verlauf:vSupHist}, pilot:{heute:vPilot,flugbuch:vLog} };
+function render(){
+  const t = S.tab[S.role];
+  document.getElementById('view').innerHTML = VIEWS[S.role][t]();
+  document.getElementById('cart').innerHTML = cartBar();
+  document.getElementById('layer').innerHTML = sheetHTML();
+  const badge = { packen:S.orders.filter(o=>o.status==='neu'&&o.type!=='leergut').length, heute:S.orders.filter(o=>o.status==='gepackt'||(o.type==='leergut'&&o.status==='neu')).length,
+                  auftraege:S.orders.filter(o=>o.hut===MY_HUT&&o.status==='luft').length };
+  document.getElementById('tabs').innerHTML = TABS[S.role].map(([id,l,i]) =>
+    `<button data-a="tab:${id}" ${id===t?'aria-current="page"':''}>${ic(i, id===t?2.3:1.8)}${l}${badge[id]?`<span class="badge">${badge[id]}</span>`:''}</button>`).join('');
+  tick();
+}
+function tick(){
+  const n = Date.now();
+  document.querySelectorAll('[data-eta]').forEach(el => {
+    const o = S.orders.find(x=>x.id===el.dataset.eta); if(!o) return;
+    const s = Math.max(0, Math.round((o.eta-n)/1000));
+    el.textContent = s ? (el.tagName==='B' ? clock(s) : `Landung in ${clock(s)}`) : 'Landet gerade';
+  });
+  const eta = document.getElementById('eta'), a = S.orders.find(o=>o.hut===MY_HUT&&o.status==='luft');
+  if (eta && a){
+    const s = Math.max(0, Math.round((a.eta-n)/1000));
+    eta.textContent = s ? clock(s) : '0:00';
+    const p = Math.min(1,(n-a.start)/(a.eta-a.start));
+    document.getElementById('prog')?.style.setProperty('--p', (p*100).toFixed(1)+'%');
+    document.getElementById('pl4')?.classList.toggle('on', p>=1);
+  }
+  document.querySelectorAll('.dm').forEach(g => {
+    const o = S.orders.find(x=>x.id===g.dataset.o), path = document.getElementById('r-'+o.hut); if(!o||!path) return;
+    let p = Math.min(1, Math.max(0,(n-o.start)/(o.eta-o.start)));
+    if (o.type==='leergut') p = 1-p;
+    const pt = path.getPointAtLength(path.getTotalLength()*p);
+    g.setAttribute('transform', `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+  });
+}
+setInterval(tick, 1000);
+
+let tT;
+function toast(msg){
+  const b = document.getElementById('toastbox');
+  b.innerHTML = `<div class="toast" role="status">${ic('check',2.6)}<span>${msg}</span></div>`;
+  clearTimeout(tT); tT = setTimeout(()=>b.innerHTML='', 2800);
+}
+
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-stop]') && !e.target.closest('[data-a]')) return;
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  if (b.classList.contains('scrim') && e.target !== b) return;
+  const [a,x,y] = b.dataset.a.split(':');
+  const find = id => S.orders.find(o=>o.id===id);
+  const top = () => window.scrollTo({top:0});
+  switch(a){
+    case 'role': S.role=x; S.sheet=null; top(); break;
+    case 'tab': S.tab[S.role]=x; top(); break;
+    case 'order': S.mode=x; S.tab.huette='bestellen'; top(); break;
+    case 'mode': S.mode=x; break;
+    case 'cat': S.cat=x; break;
+    case 'day': S.days = S.days.includes(x) ? S.days.filter(d=>d!==x) : [...S.days,x]; break;
+    case 'inc': S.cart[x]=(S.cart[x]||0)+1; break;
+    case 'dec': S.cart[x]=Math.max(0,(S.cart[x]||0)-1); if(!S.cart[x]) delete S.cart[x]; break;
+    case 'bundle': BUNDLE.forEach(([id,q])=>S.cart[id]=(S.cart[id]||0)+q); toast('Hüttenfrühstück im Warenkorb'); break;
+    case 'sheet': S.sheet=x; break;
+    case 'close': S.sheet=null; break;
+    case 'toast': toast(x); return;
+    case 'heavyreq': S.sheet=null; toast('Anfrage gesendet. Wir melden uns heute noch.'); break;
+    case 'leergut':
+      S.orders.push({ id:'A-'+(S.seq++), hut:MY_HUT, type:'leergut', items:[], note:'Leergut & Müll, ca. 18 kg', kg:18, status:'neu', packed:{} });
+      toast('Abholung angemeldet. Der nächste Rückflug nimmt es mit.'); break;
+    case 'send':
+      S.orders.push({ id:'A-'+(S.seq++), hut:MY_HUT, type:S.mode, days:[...S.days], items:Object.entries(S.cart), status:'neu', packed:{} });
+      S.cart={}; S.sheet=null; S.tab.huette='auftraege'; top();
+      toast(S.mode==='eilig'?'Bestellt! Der Lieferant packt schon.':'Dauerauftrag gestartet.'); break;
+    case 'pack': { const o=find(x); o.packed[y]=!o.packed[y]; break; }
+    case 'handover': find(x).status='gepackt'; toast('Übergeben. Die Drohne ist startklar.'); break;
+    case 'start': { const o=find(x); o.status='luft'; o.start=Date.now(); o.eta=Date.now()+HUTS[o.hut].min*MIN; o.drone=o.drone||['Perl 1','Perl 2','Perl 3'][S.seq%3]; toast('Abgehoben! Die Hütte sieht jetzt den Countdown.'); break; }
+    case 'land': {
+      const o=find(x), dur=Math.max(1,Math.round((Date.now()-o.start)/1000));
+      o.status='zu'; o.done='Heute, '+hhmm(Date.now());
+      S.log.unshift({ t:hhmm(Date.now()), hut:o.hut, kg:orderKg(o), dur:clock(dur), dir:o.type==='leergut'?'down':'up' });
+      toast('Gelandet und im Flugbuch eingetragen.'); break;
+    }
+  }
+  render();
+});
+document.addEventListener('keydown', e => { if (e.key==='Escape' && S.sheet){ S.sheet=null; render(); } });
+
+render();
+</script>
+</body>
+</html>

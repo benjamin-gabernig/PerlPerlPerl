@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E4B38">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Perl·Perl·Perl</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: one phone-width column (max 440px), sticky brand header with role switch, fixed bottom tab bar. */
+:root{
+  --bg:#EDF1EC; --surface:#FFFFFF; --surface-2:#F5F8F4; --ink:#14231B; --muted:#5B6C62; --line:#D4DDD5;
+  --pine:#1E4B38; --pine-ink:#FFFFFF; --signal:#E2570B; --sky:#2F7699;
+  --ok:#2E8A4B; --ok-bg:#E3F2E7; --warn:#A86F00; --warn-bg:#FBF0D6; --crit:#B83228; --crit-bg:#F9E2DF; --info-bg:#E0EEF5;
+  --f-display:"Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --f-body:"Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono:"JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --r:14px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0D1411; --surface:#16211B; --surface-2:#1B2821; --ink:#E5ECE7; --muted:#93A399; --line:#28372F;
+  --pine:#7CC7A0; --pine-ink:#0D1411; --signal:#FF7B35; --sky:#71B5D8;
+  --ok:#6FD08F; --ok-bg:#183323; --warn:#F2C14E; --warn-bg:#33290F; --crit:#FF8A7E; --crit-bg:#3A1C19; --info-bg:#15303D;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D1411; --surface:#16211B; --surface-2:#1B2821; --ink:#E5ECE7; --muted:#93A399; --line:#28372F;
+  --pine:#7CC7A0; --pine-ink:#0D1411; --signal:#FF7B35; --sky:#71B5D8;
+  --ok:#6FD08F; --ok-bg:#183323; --warn:#F2C14E; --warn-bg:#33290F; --crit:#FF8A7E; --crit-bg:#3A1C19; --info-bg:#15303D;
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.app{max-width:440px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 112px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0}
+.mono,.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+
+/* Header */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:14px 10px;display:grid;gap:12px}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:40px;height:40px;flex:none}
+.name{font-family:var(--f-display);font-weight:800;font-size:22px;letter-spacing:-.01em;line-height:1}
+.by{font-size:12px;color:var(--muted);margin-top:3px}
+.proto{margin-left:auto;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--warn);background:var(--warn-bg);padding:4px 8px;border-radius:99px;font-weight:600}
+.roles{display:grid;grid-template-columns:repeat(3,1fr);background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.roles button{border:0;background:transparent;padding:8px 4px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted)}
+.roles button[aria-selected="true"]{background:var(--pine);color:var(--pine-ink)}
+
+main{display:grid;gap:14px;padding-top:6px}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);font-weight:600}
+.h-sec{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:6px}
+.h-sec h2{font-size:18px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.sub{font-size:13px;color:var(--muted)}
+
+/* Hut hero */
+.hero{background:var(--pine);color:var(--pine-ink);border-radius:18px;padding:16px;display:grid;gap:10px;overflow:hidden}
+.hero .sub{color:inherit;opacity:.75}
+.hero h1{font-size:26px;line-height:1.1}
+.eta{font-family:var(--f-display);font-weight:800;font-size:44px;line-height:1;letter-spacing:-.02em}
+.eta small{font-size:16px;font-weight:600;opacity:.8;margin-left:4px}
+.profile{width:100%;height:auto;display:block}
+.profile .terrain{fill:currentColor;opacity:.16}
+.profile .ridge{fill:none;stroke:currentColor;stroke-opacity:.45;stroke-width:1.5}
+.profile .flight{fill:none;stroke:currentColor;stroke-width:1.5;stroke-dasharray:3 5;opacity:.8}
+.profile text{fill:currentColor;font-family:var(--f-mono);font-size:9px;opacity:.85}
+.profile .drone{fill:var(--signal)}
+.profile .halo{fill:var(--signal);opacity:.25}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:11px}
+.steps span{padding-top:6px;border-top:3px solid currentColor;opacity:.35}
+.steps span.on{opacity:1}
+
+.idle{display:grid;gap:4px}
+
+/* Quick actions */
+.qa{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.qa button{text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px;display:grid;gap:6px;align-content:start}
+.qa button b{font-size:14px}
+.qa button span{font-size:12px;color:var(--muted)}
+.qa .ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--surface-2);color:var(--pine)}
+.qa .ic svg{width:18px;height:18px}
+
+.save{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.save div{background:var(--surface-2);border-radius:10px;padding:10px 4px}
+.save b{display:block;font-family:var(--f-display);font-size:20px}
+.save span{font-size:11px;color:var(--muted)}
+
+/* Pills */
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 8px;border-radius:99px;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.p-neu{color:var(--sky);background:var(--info-bg)}
+.p-gepackt{color:var(--warn);background:var(--warn-bg)}
+.p-luft{color:var(--signal);background:var(--crit-bg)}
+.p-zu{color:var(--ok);background:var(--ok-bg)}
+
+.list{display:grid;gap:10px}
+.order{display:grid;gap:8px}
+.items{font-size:13px;color:var(--muted)}
+.tag{font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+
+/* Order screen */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px;font-weight:600;font-size:14px}
+.seg button[aria-pressed="true"]{border-color:var(--pine);background:var(--pine);color:var(--pine-ink)}
+.days{display:flex;flex-wrap:wrap;gap:6px}
+.days button{border:1px solid var(--line);background:var(--surface);border-radius:99px;min-width:42px;padding:6px 10px;font-size:13px;font-weight:600}
+.days button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.prod{display:flex;align-items:center;gap:10px;padding-block:10px;border-bottom:1px solid var(--line)}
+.prod:last-child{border-bottom:0}
+.prod .kg{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.stepper{display:flex;align-items:center;gap:2px;background:var(--surface-2);border-radius:10px;padding:2px}
+.stepper button{width:34px;height:34px;border:0;border-radius:8px;background:transparent;font-size:18px;font-weight:600}
+.stepper button:active{background:var(--line)}
+.stepper .q{width:22px;text-align:center;font-family:var(--f-mono);font-size:14px}
+.heavy{font-size:11px;color:var(--warn);font-weight:600;text-align:right;max-width:110px}
+.cat{padding-top:12px}
+
+.summary{position:fixed;left:50%;transform:translateX(-50%);width:min(100%,440px);bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:6;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+.summary .in{background:var(--ink);color:var(--bg);border-radius:16px;padding:12px;display:grid;gap:8px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.summary .row b{font-family:var(--f-display);font-size:20px}
+.summary .sub{color:inherit;opacity:.7}
+.bar{height:6px;border-radius:99px;background:color-mix(in srgb,currentColor 18%,transparent);overflow:hidden;display:flex;gap:2px}
+.bar i{display:block;height:100%;background:var(--signal);border-radius:99px}
+.btn{border:0;border-radius:12px;padding:12px 14px;font-weight:600;font-size:15px;background:var(--signal);color:#fff}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.sec{background:var(--surface-2);color:var(--ink);border:1px solid var(--line)}
+.btn.pine{background:var(--pine);color:var(--pine-ink)}
+.btn.full{width:100%}
+
+/* Supplier */
+.check{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;padding:8px 0;border-bottom:1px solid var(--line)}
+.check:last-of-type{border-bottom:0}
+.box{width:22px;height:22px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;flex:none}
+.check[aria-pressed="true"] .box{background:var(--ok);border-color:var(--ok);color:var(--surface)}
+.check[aria-pressed="true"] .lbl{text-decoration:line-through;color:var(--muted)}
+
+/* Pilot */
+.wx{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.wx div{display:grid;gap:2px}
+.wx b{font-family:var(--f-mono);font-size:16px}
+.wx span{font-size:11px;color:var(--muted)}
+.go{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:var(--ok-bg);color:var(--ok);font-weight:600;font-size:14px}
+.go i{width:10px;height:10px;border-radius:50%;background:currentColor;box-shadow:0 0 0 4px color-mix(in srgb,currentColor 25%,transparent)}
+.route{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.payload{display:grid;gap:4px;font-size:12px}
+.payload .bar{background:var(--surface-2);color:var(--ink)}
+.dir{font-size:11px;font-weight:600;color:var(--sky)}
+
+table.log{width:100%;border-collapse:collapse;font-size:13px}
+.log th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600;padding:6px 4px;border-bottom:1px solid var(--line)}
+.log td{padding:9px 4px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.log td.mono{font-size:12px}
+
+.info{background:var(--info-bg);border-radius:var(--r);padding:14px;display:grid;gap:10px}
+.empty{text-align:center;padding:26px 14px;color:var(--muted);font-size:14px}
+
+/* Tabs */
+.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(100%,440px);z-index:7;background:var(--surface);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.tabs button{flex:1;border:0;background:transparent;padding:9px 4px 10px;display:grid;justify-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);position:relative}
+.tabs svg{width:22px;height:22px}
+.tabs button[aria-current="page"]{color:var(--pine)}
+.badge{position:absolute;top:5px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:99px;background:var(--signal);color:#fff;font-size:10px;display:grid;place-items:center;padding:0 4px}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom,0px));z-index:9;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:14px;font-weight:600;max-width:calc(100% - 32px);text-align:center}
+
+footer{padding-top:18px;font-size:12px;color:var(--muted);display:grid;gap:4px;text-align:center}
+footer b{font-family:var(--f-display);color:var(--ink);font-size:14px}
+
+@media (min-width:600px){.app{border-inline:1px solid var(--line);min-height:100vh;background:var(--bg)}}
+@media (prefers-reduced-motion:no-preference){.halo{animation:pulse 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}}
+@keyframes pulse{50%{transform:scale(1.6);opacity:.05}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11" fill="var(--pine)"/>
+        <path d="M6 32 L16 18 L21 24 L26 16 L34 32 Z" fill="var(--pine-ink)" opacity=".9"/>
+        <circle cx="12" cy="10" r="3" fill="var(--signal)"/><circle cx="20" cy="8" r="3" fill="var(--signal)"/><circle cx="28" cy="10" r="3" fill="var(--signal)"/>
+      </svg>
+      <div>
+        <div class="name">Perl·Perl·Perl</div>
+        <div class="by">Almlieferung per Drohne · by Perl &amp; Ben</div>
+      </div>
+      <span class="proto">Prototyp</span>
+    </div>
+    <div class="roles" role="tablist" aria-label="Rolle wählen">
+      <button role="tab" data-a="role:huette">Hütte</button>
+      <button role="tab" data-a="role:lieferant">Lieferant</button>
+      <button role="tab" data-a="role:pilot">Pilot</button>
+    </div>
+  </header>
+  <main id="main"></main>
+  <div id="summary"></div>
+  <nav class="tabs" id="tabs" aria-label="Bereiche"></nav>
+  <div class="toast" id="toast" role="status" hidden></div>
+</div>
+
+<script>
+const MAXKG = 25, FLIGHT_EUR = 89, RUSH_EUR = 25, HELI_EUR = 1450;
+const BASE = { name: 'Startplatz Talboden', alt: 812 };
+const HUTS = {
+  gams:  { name: 'Gamskarhütte',  alt: 1842, km: 4.3, min: 8 },
+  zirb:  { name: 'Zirbenalm',     alt: 1610, km: 3.1, min: 6 },
+  stein: { name: 'Steinbockhütte',alt: 2210, km: 5.8, min: 11 }
+};
+const MY_HUT = 'gams';
+const PRODUCTS = [
+  { id:'brot',   name:'Bauernbrot',            unit:'1 Laib',        kg:1.0,  cat:'Frisch' },
+  { id:'milch',  name:'Frischmilch',           unit:'10-L-Kanne',    kg:10.4, cat:'Frisch' },
+  { id:'eier',   name:'Eier',                  unit:'60 Stück',      kg:3.8,  cat:'Frisch' },
+  { id:'kaese',  name:'Bergkäse',              unit:'2-kg-Laib',     kg:2.0,  cat:'Frisch' },
+  { id:'kaffee', name:'Kaffeebohnen',          unit:'2-kg-Sack',     kg:2.0,  cat:'Vorrat' },
+  { id:'mehl',   name:'Mehl',                  unit:'10-kg-Sack',    kg:10.0, cat:'Vorrat' },
+  { id:'gas',    name:'Gasflasche',            unit:'11 kg Füllung', kg:24.0, cat:'Technik' },
+  { id:'pumpe',  name:'Ersatzteil Wasserpumpe',unit:'1 Stück',       kg:6.5,  cat:'Technik' },
+  { id:'erste',  name:'Erste-Hilfe-Nachschub', unit:'1 Set',         kg:1.2,  cat:'Notfall' },
+  { id:'fass',   name:'Bierfass',              unit:'50 L',          kg:62.0, cat:'Getränke', heavy:true },
+  { id:'kisten', name:'Getränkekisten',        unit:'Palette, 20 Kisten', kg:340, cat:'Getränke', heavy:true }
+];
+const P = Object.fromEntries(PRODUCTS.map(p => [p.id, p]));
+const now = Date.now(), MIN = 60e3;
+
+const S = {
+  role: 'huette',
+  tab: { huette: 'start', lieferant: 'packen', pilot: 'heute' },
+  cart: {}, mode: 'eilig', days: ['Mo','Do'], heavyOpen: false,
+  seq: 1046,
+  orders: [
+    { id:'A-1041', hut:'gams',  type:'eilig',   items:[['brot',4],['milch',1]], status:'luft', start: now-3*MIN, eta: now+5*MIN+20e3, packed:{} },
+    { id:'A-1043', hut:'zirb',  type:'eilig',   items:[['gas',1]], status:'gepackt', packed:{0:true} },
+    { id:'A-1044', hut:'gams',  type:'dauer',   days:['Mo','Do'], items:[['brot',6],['eier',1],['kaese',1]], status:'neu', packed:{} },
+    { id:'A-1045', hut:'stein', type:'eilig',   items:[['pumpe',1],['erste',1]], status:'neu', packed:{} },
+    { id:'A-1039', hut:'gams',  type:'eilig',   items:[['kaffee',2],['eier',1]], status:'zu', done:'gestern, 16:40', packed:{} }
+  ],
+  log: [
+    { t:'08:12', hut:'zirb',  kg:18.6, dur:'6:40', dir:'hinauf' },
+    { t:'07:41', hut:'gams',  kg:21.0, dur:'8:15', dir:'hinauf' },
+    { t:'07:05', hut:'stein', kg:9.3,  dur:'11:02',dir:'hinauf' },
+    { t:'Gestern 17:20', hut:'gams', kg:16.0, dur:'7:50', dir:'Leergut ins Tal' }
+  ]
+};
+
+const fmt = (n, d=1) => n.toLocaleString('de-AT', { minimumFractionDigits: 0, maximumFractionDigits: d });
+const eur = n => '€ ' + n.toLocaleString('de-AT');
+const orderKg = o => o.kg ?? o.items.reduce((s,[id,q]) => s + P[id].kg*q, 0);
+const itemsText = o => o.note ?? o.items.map(([id,q]) => `${q}× ${P[id].name}`).join(', ');
+const STATUS = { neu:'Neu', gepackt:'Bereit zum Abflug', luft:'In der Luft', zu:'Zugestellt' };
+const pill = s => `<span class="pill p-${s}">${STATUS[s]}</span>`;
+const typeTag = o => o.type==='dauer' ? `<span class="tag">Dauerauftrag ${o.days.join('/')}</span>` : o.type==='leergut' ? `<span class="tag">Leergut-Abholung</span>` : `<span class="tag">Eilig</span>`;
+
+/* Split units into flights (first-fit decreasing, max 25 kg each) */
+function flights(units){
+  const bins = [];
+  units.slice().sort((a,b)=>b-a).forEach(kg => {
+    const b = bins.find(x => x + kg <= MAXKG);
+    b !== undefined ? bins[bins.indexOf(b)] += kg : bins.push(kg);
+  });
+  return bins;
+}
+const orderFlights = o => o.kg ? flights([o.kg]) : flights(o.items.flatMap(([id,q]) => Array(q).fill(P[id].kg)));
+
+const ICONS = {
+  home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  cart:'<path d="M3 4h2l2.5 11h11L21 8H7"/><circle cx="10" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  drone:'<circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/><rect x="10" y="10" width="4" height="4" rx="1"/>',
+  book:'<path d="M4 4h11a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z"/><path d="M4 17a3 3 0 0 1 3-3h11"/>',
+  bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  repeat:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  down:'<path d="M12 4v14M6 12l6 6 6-6"/>',
+  heli:'<path d="M3 5h18M12 5v4"/><path d="M5 13a7 4 0 0 0 7 4h4a3 3 0 0 0 0-6H7a2 2 0 0 0-2 2z"/><path d="M9 17l-1 3M15 17l1 3M6 20h12"/>'
+};
+const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+
+const TABS = {
+  huette:   [['start','Start','home'],['bestellen','Bestellen','cart'],['auftraege','Aufträge','list']],
+  lieferant:[['packen','Packen','box'],['verlauf','Verlauf','clock']],
+  pilot:    [['heute','Flüge heute','drone'],['flugbuch','Flugbuch','book']]
+};
+
+/* ---------- Views ---------- */
+function vHutStart(){
+  const hut = HUTS[MY_HUT];
+  const active = S.orders.find(o => o.hut===MY_HUT && o.status==='luft');
+  const upcoming = S.orders.filter(o => o.hut===MY_HUT && (o.status==='neu'||o.status==='gepackt'));
+  let hero;
+  if (active){
+    hero = `<section class="hero" aria-live="polite">
+      <div class="row"><div class="grow"><div class="eyebrow" style="color:inherit;opacity:.75">${hut.name} · ${fmt(hut.alt,0)} m</div><h1>Deine Drohne ist unterwegs</h1></div></div>
+      <div class="row" style="align-items:flex-end"><div class="eta grow"><span id="eta">–</span><small>bis Landung</small></div><div class="sub mono" style="text-align:right">${active.id}<br>${fmt(orderKg(active))} kg</div></div>
+      <svg class="profile" viewBox="0 0 320 120" role="img" aria-label="Flugweg vom Tal zur Hütte">
+        <path class="terrain" d="M0 120 L0 104 C30 102 55 98 80 88 C110 76 125 82 150 66 C175 52 190 58 215 42 C240 28 265 34 290 22 L320 18 L320 120 Z"/>
+        <path class="ridge" d="M0 104 C30 102 55 98 80 88 C110 76 125 82 150 66 C175 52 190 58 215 42 C240 28 265 34 290 22 L320 18"/>
+        <path id="fpath" class="flight" d="M14 98 C90 40 200 10 296 14"/>
+        <circle cx="14" cy="98" r="3" fill="currentColor"/><circle cx="296" cy="14" r="3.5" fill="currentColor"/>
+        <text x="8" y="116">Tal ${fmt(BASE.alt,0)} m</text>
+        <text x="312" y="34" text-anchor="end">${fmt(hut.alt,0)} m</text>
+        <circle id="halo" class="halo" r="9" cx="14" cy="98"/><circle id="drone" class="drone" r="5" cx="14" cy="98"/>
+      </svg>
+      <div class="steps"><span class="on">Gestartet</span><span class="on" id="st2">Im Steigflug</span><span id="st3">Landung</span></div>
+      <div class="sub">${itemsText(active)} · ${fmt(hut.km)} km Luftlinie</div>
+    </section>`;
+  } else {
+    hero = `<section class="hero"><div class="eyebrow" style="color:inherit;opacity:.75">${hut.name} · ${fmt(hut.alt,0)} m</div>
+      <h1>Gerade ist keine Drohne zu dir unterwegs</h1>
+      <div class="sub">Bestell bis 7:00 Uhr, dann landet es heute noch.</div></section>`;
+  }
+  return `${hero}
+  <div class="qa">
+    <button data-a="order:eilig"><span class="ic">${ic('bolt')}</span><b>Eilbestellung</b><span>Fehlt was? Landet meist in unter 1 Std.</span></button>
+    <button data-a="order:dauer"><span class="ic">${ic('repeat')}</span><b>Dauerauftrag</b><span>Brot &amp; Milch fix an deinen Tagen</span></button>
+    <button data-a="leergut"><span class="ic">${ic('down')}</span><b>Leergut &amp; Müll</b><span>Wir fliegen es ins Tal</span></button>
+    <button data-a="heavy"><span class="ic">${ic('heli')}</span><b>Schwere Lieferung</b><span>Über 25 kg, per Partner-Hubschrauber</span></button>
+  </div>
+  ${S.heavyOpen ? `<div class="info"><b>Saisonstart oder Palette Getränke?</b><div class="sub" style="color:var(--ink)">Alles über 25 kg pro Stück schafft die Drohne nicht. Wir organisieren dafür einen Partner-Hubschrauber und bündeln die Flüge mit anderen Hütten. So zahlst du weniger, und du hast trotzdem nur einen Ansprechpartner.</div><button class="btn pine" data-a="heavyreq">Anfrage senden</button></div>` : ''}
+  <div class="h-sec"><h2>Nächste Lieferungen</h2><button class="tag" style="background:none" data-a="tab:auftraege">Alle</button></div>
+  <div class="list">${upcoming.length ? upcoming.map(oCard).join('') : `<div class="card empty">Nichts geplant.</div>`}</div>
+  <div class="h-sec"><h2>Diese Saison</h2><span class="sub">Beispielwerte</span></div>
+  <div class="card save"><div><b class="num">38</b><span>Drohnenflüge</span></div><div><b class="num">−4</b><span>Hubschrauberflüge</span></div><div><b class="num">€ 3.900</b><span>gespart</span></div></div>
+  ${footer()}`;
+}
+
+function oCard(o){
+  return `<article class="card order">
+    <div class="row"><div class="grow"><b>${HUTS[o.hut].name}</b> <span class="sub mono">${o.id}</span></div>${pill(o.status)}</div>
+    <div class="items">${itemsText(o)}</div>
+    <div class="row" style="flex-wrap:wrap">${typeTag(o)}<span class="sub mono">${fmt(orderKg(o))} kg</span>${o.done?`<span class="sub">· ${o.done}</span>`:''}${o.status==='luft'?`<span class="sub" data-eta="${o.id}"></span>`:''}</div>
+  </article>`;
+}
+
+function vHutOrder(){
+  const cats = [...new Set(PRODUCTS.map(p => p.cat))];
+  const dayList = ['Mo','Di','Mi','Do','Fr','Sa','So'];
+  return `<div><div class="eyebrow">Gamskarhütte · ${fmt(HUTS[MY_HUT].alt,0)} m</div><h1 style="font-size:26px">Was brauchst du?</h1></div>
+  <div class="seg"><button data-a="mode:eilig" aria-pressed="${S.mode==='eilig'}">Eilig, heute</button><button data-a="mode:dauer" aria-pressed="${S.mode==='dauer'}">Dauerauftrag</button></div>
+  ${S.mode==='dauer' ? `<div class="card" style="display:grid;gap:8px"><div class="sub">Jede Woche an diesen Tagen, Abflug 7:00 Uhr</div><div class="days">${dayList.map(d=>`<button data-a="day:${d}" aria-pressed="${S.days.includes(d)}">${d}</button>`).join('')}</div></div>` : ''}
+  <div class="card" style="padding-block:4px">
+    ${cats.map(c => `<div class="eyebrow cat">${c}</div>` + PRODUCTS.filter(p=>p.cat===c).map(p => `
+      <div class="prod"><div class="grow"><div>${p.name}</div><div class="kg">${p.unit} · ${fmt(p.kg)} kg</div></div>
+      ${p.heavy ? `<div class="heavy">Zu schwer für die Drohne. Per Hubschrauber anfragen</div>`
+        : `<div class="stepper"><button data-a="dec:${p.id}" aria-label="${p.name} weniger">−</button><span class="q">${S.cart[p.id]||0}</span><button data-a="inc:${p.id}" aria-label="${p.name} mehr">+</button></div>`}
+      </div>`).join('')).join('')}
+  </div>
+  <p class="sub">Beispielpreise: ${eur(FLIGHT_EUR)} pro Flug bis 25 kg, Eilzuschlag ${eur(RUSH_EUR)}. Ein Hubschrauber-Rotationsflug kostet zum Vergleich ab ca. ${eur(HELI_EUR)}.</p>`;
+}
+
+function summaryBar(){
+  if (!(S.role==='huette' && S.tab.huette==='bestellen')) return '';
+  const units = Object.entries(S.cart).flatMap(([id,q]) => Array(q).fill(P[id].kg));
+  const kg = units.reduce((a,b)=>a+b,0);
+  const bins = flights(units);
+  const price = bins.length*FLIGHT_EUR + (S.mode==='eilig' && bins.length ? RUSH_EUR : 0);
+  const ok = bins.length && (S.mode==='eilig' || S.days.length);
+  return `<div class="summary"><div class="in">
+    <div class="row"><div class="grow"><b class="num">${fmt(kg)} kg</b> <span class="sub">· ${bins.length || 0} ${bins.length===1?'Flug':'Flüge'}</span></div><b class="num">${eur(price)}</b></div>
+    <div class="bar" aria-hidden="true">${bins.length ? bins.map(b=>`<i style="width:${b/MAXKG*100/bins.length}%"></i><span style="flex:1"></span>`).join('') : ''}</div>
+    <button class="btn full" data-a="send" ${ok?'':'disabled'}>${S.mode==='eilig'?'Jetzt bestellen':'Dauerauftrag anlegen'}</button>
+  </div></div>`;
+}
+
+function vHutList(){
+  const mine = S.orders.filter(o => o.hut===MY_HUT);
+  const order = { luft:0, gepackt:1, neu:2, zu:3 };
+  return `<h1 style="font-size:26px">Deine Aufträge</h1>
+  <div class="list">${mine.sort((a,b)=>order[a.status]-order[b.status]).map(oCard).join('')}</div>${footer()}`;
+}
+
+function vPack(){
+  const todo = S.orders.filter(o => o.status==='neu' && o.type!=='leergut');
+  return `<div><div class="eyebrow">Großhandel · Abgabe am ${BASE.name}</div><h1 style="font-size:26px">Heute zu packen</h1></div>
+  <div class="list">${todo.length ? todo.map(o => {
+    const all = o.items.every((_,i)=>o.packed[i]);
+    return `<article class="card order">
+      <div class="row"><div class="grow"><b>${HUTS[o.hut].name}</b> <span class="sub mono">${o.id}</span></div>${typeTag(o)}</div>
+      <div>${o.items.map(([id,q],i)=>`<button class="check" data-a="pack:${o.id}:${i}" aria-pressed="${!!o.packed[i]}"><span class="box">${o.packed[i]?'✓':''}</span><span class="lbl grow">${q}× ${P[id].name} <span class="sub">(${P[id].unit})</span></span><span class="sub mono">${fmt(P[id].kg*q)} kg</span></button>`).join('')}</div>
+      <div class="row"><span class="sub grow">Gesamt <span class="mono">${fmt(orderKg(o))} kg</span> · ${orderFlights(o).length} ${orderFlights(o).length===1?'Flug':'Flüge'}</span></div>
+      <button class="btn pine full" data-a="handover:${o.id}" ${all?'':'disabled'}>Am Startplatz übergeben</button>
+    </article>`;}).join('') : `<div class="card empty">Alles gepackt. Neue Bestellungen erscheinen hier.</div>`}</div>${footer()}`;
+}
+
+function vSupHist(){
+  const done = S.orders.filter(o => o.status!=='neu' && o.type!=='leergut');
+  return `<h1 style="font-size:26px">Übergeben</h1><div class="list">${done.map(oCard).join('')}</div>${footer()}`;
+}
+
+function vPilot(){
+  const q = S.orders.filter(o => o.status==='luft' || o.status==='gepackt' || (o.type==='leergut' && o.status==='neu'));
+  const waiting = S.orders.filter(o => o.status==='neu' && o.type!=='leergut').length;
+  return `<div><div class="eyebrow">${BASE.name} · ${fmt(BASE.alt,0)} m</div><h1 style="font-size:26px">Flüge heute</h1></div>
+  <section class="card" style="display:grid;gap:12px">
+    <div class="row"><b class="grow">Wetter am Grat</b><span class="sub">Beispieldaten · 09:30</span></div>
+    <div class="wx"><div><b>14</b><span>Wind km/h</span></div><div><b>27</b><span>Böen km/h</span></div><div><b>3°</b><span>Temp.</span></div><div><b>2.400</b><span>Wolken m</span></div></div>
+    <div class="go"><i></i>Flugbetrieb frei · Böen unter Limit 40 km/h</div>
+  </section>
+  <div class="h-sec"><h2>Warteschlange</h2><span class="sub">${waiting} noch beim Packen</span></div>
+  <div class="list">${q.length ? q.map(pCard).join('') : `<div class="card empty">Keine Flüge bereit.</div>`}</div>${footer()}`;
+}
+
+function pCard(o){
+  const h = HUTS[o.hut], kg = orderKg(o), bins = orderFlights(o);
+  const down = o.type==='leergut';
+  return `<article class="card order">
+    <div class="row"><div class="grow"><b>${h.name}</b> <span class="sub mono">${o.id}</span></div>${pill(o.status)}</div>
+    <div class="route">${down ? `${fmt(h.alt,0)} m → Tal ${fmt(BASE.alt,0)} m` : `Tal ${fmt(BASE.alt,0)} m → ${fmt(h.alt,0)} m`} · ${fmt(h.km)} km · ca. ${h.min} min · ↑ ${fmt(h.alt-BASE.alt,0)} Hm</div>
+    ${down ? `<div class="dir">↓ Rückflug mit Leergut</div>` : ''}
+    <div class="items">${itemsText(o)}</div>
+    <div class="payload"><div class="row"><span class="grow">Nutzlast</span><span class="mono">${fmt(kg)} / ${bins.length*MAXKG} kg${bins.length>1?` · ${bins.length} Flüge`:''}</span></div>
+      <div class="bar">${bins.map(b=>`<i style="width:${b/MAXKG*100/bins.length}%"></i><span style="flex:1"></span>`).join('')}</div></div>
+    ${o.status==='luft'
+      ? `<div class="row"><span class="sub grow" data-eta="${o.id}"></span><button class="btn pine" data-a="land:${o.id}">Gelandet</button></div>`
+      : `<button class="btn full" data-a="start:${o.id}">Flug starten</button>`}
+  </article>`;
+}
+
+function vLog(){
+  return `<h1 style="font-size:26px">Flugbuch</h1>
+  <div class="card" style="overflow-x:auto"><table class="log"><thead><tr><th>Start</th><th>Ziel</th><th>Last</th><th>Dauer</th></tr></thead>
+  <tbody>${S.log.map(l=>`<tr><td class="mono">${l.t}</td><td>${HUTS[l.hut].name}<div class="sub">${l.dir}</div></td><td class="mono">${fmt(l.kg)} kg</td><td class="mono">${l.dur}</td></tr>`).join('')}</tbody></table></div>
+  <p class="sub">Jeder Flug wird automatisch protokolliert. Das braucht ihr auch für die Behörde.</p>${footer()}`;
+}
+
+const footer = () => `<footer><b>Perl, Perl, Perl, und scho is’ obn.</b><span>Gegründet von Thomas Perl &amp; Benjamin Gabernig</span><span>Prototyp · alle Daten sind Beispiele</span></footer>`;
+
+/* ---------- Render ---------- */
+function render(){
+  document.querySelectorAll('.roles button').forEach(b => b.setAttribute('aria-selected', b.dataset.a==='role:'+S.role));
+  const t = S.tab[S.role];
+  const V = { huette:{start:vHutStart,bestellen:vHutOrder,auftraege:vHutList}, lieferant:{packen:vPack,verlauf:vSupHist}, pilot:{heute:vPilot,flugbuch:vLog} };
+  document.getElementById('main').innerHTML = V[S.role][t]();
+  document.getElementById('summary').innerHTML = summaryBar();
+  const badge = { packen: S.orders.filter(o=>o.status==='neu'&&o.type!=='leergut').length,
+                  heute: S.orders.filter(o=>o.status==='gepackt'||(o.type==='leergut'&&o.status==='neu')).length };
+  document.getElementById('tabs').innerHTML = TABS[S.role].map(([id,l,i]) =>
+    `<button data-a="tab:${id}" ${id===t?'aria-current="page"':''}>${ic(i)}${l}${badge[id]?`<span class="badge">${badge[id]}</span>`:''}</button>`).join('');
+  tick();
+}
+
+function tick(){
+  const n = Date.now();
+  document.querySelectorAll('[data-eta]').forEach(el => {
+    const o = S.orders.find(x => x.id===el.dataset.eta); if (!o) return;
+    const s = Math.max(0, Math.round((o.eta-n)/1000));
+    el.textContent = s ? `Landung in ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : 'Landet gerade';
+  });
+  const eta = document.getElementById('eta');
+  if (eta){
+    const o = S.orders.find(o => o.hut===MY_HUT && o.status==='luft');
+    const s = Math.max(0, Math.round((o.eta-n)/1000));
+    eta.textContent = s ? `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}` : '0:00';
+    const p = Math.min(1, Math.max(0, (n-o.start)/(o.eta-o.start)));
+    const path = document.getElementById('fpath');
+    const pt = path.getPointAtLength(path.getTotalLength()*p);
+    ['drone','halo'].forEach(id => { const c=document.getElementById(id); c.setAttribute('cx',pt.x); c.setAttribute('cy',pt.y); });
+    document.getElementById('st3').classList.toggle('on', p>.85);
+  }
+}
+setInterval(tick, 1000);
+
+let toastT;
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true, 2600); }
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const [a, x, y] = b.dataset.a.split(':');
+  const find = id => S.orders.find(o => o.id===id);
+  switch(a){
+    case 'role': S.role = x; window.scrollTo(0,0); break;
+    case 'tab': S.tab[S.role] = x; window.scrollTo(0,0); break;
+    case 'order': S.mode = x; S.tab.huette = 'bestellen'; window.scrollTo(0,0); break;
+    case 'mode': S.mode = x; break;
+    case 'day': S.days = S.days.includes(x) ? S.days.filter(d=>d!==x) : [...S.days, x]; break;
+    case 'inc': S.cart[x] = (S.cart[x]||0)+1; break;
+    case 'dec': S.cart[x] = Math.max(0,(S.cart[x]||0)-1); if(!S.cart[x]) delete S.cart[x]; break;
+    case 'heavy': S.heavyOpen = !S.heavyOpen; break;
+    case 'heavyreq': S.heavyOpen = false; toast('Anfrage gesendet. Wir melden uns heute.'); break;
+    case 'leergut':
+      S.orders.push({ id:'A-'+(S.seq++), hut:MY_HUT, type:'leergut', items:[], note:'Leergut & Müll, ca. 18 kg', kg:18, status:'neu', packed:{} });
+      toast('Abholung angemeldet. Der nächste Rückflug nimmt es mit.'); break;
+    case 'send': {
+      const items = Object.entries(S.cart);
+      S.orders.push({ id:'A-'+(S.seq++), hut:MY_HUT, type:S.mode, days:[...S.days], items, status:'neu', packed:{} });
+      S.cart = {}; S.tab.huette = 'auftraege';
+      toast(S.mode==='eilig' ? 'Bestellung gesendet. Der Lieferant packt schon.' : 'Dauerauftrag angelegt.');
+      window.scrollTo(0,0); break;
+    }
+    case 'pack': { const o=find(x); o.packed[y] = !o.packed[y]; break; }
+    case 'handover': find(x).status = 'gepackt'; toast('Übergeben. Die Drohne ist startklar.'); break;
+    case 'start': { const o=find(x); o.status='luft'; o.start=Date.now(); o.eta=Date.now()+HUTS[o.hut].min*MIN; toast('Flug gestartet. Die Hütte sieht jetzt den Countdown.'); break; }
+    case 'land': {
+      const o=find(x), d=new Date(), dur=Math.max(1,Math.round((Date.now()-o.start)/1000));
+      o.status='zu'; o.done='heute, '+d.toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'});
+      S.log.unshift({ t:d.toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'}), hut:o.hut, kg:orderKg(o), dur:`${Math.floor(dur/60)}:${String(dur%60).padStart(2,'0')}`, dir:o.type==='leergut'?'Leergut ins Tal':'hinauf' });
+      toast('Landung bestätigt und im Flugbuch eingetragen.'); break;
+    }
+  }
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
