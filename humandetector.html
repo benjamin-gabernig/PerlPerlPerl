@@ -46,9 +46,10 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
 #qrBox{background:#fff;padding:10px;border-radius:10px;line-height:0}
 .log{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
-.card img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#000}
+.card img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#111 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='20'%3E%3Ctext x='0' y='15' fill='%23777' font-family='sans-serif' font-size='13'%3Eloading snapshot…%3C/text%3E%3C/svg%3E") center no-repeat}
 .card div{padding:8px 10px;font-size:13px}
 .card .t{color:var(--muted);font-size:12px}
+.card .noimg{aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;text-align:center;background:#000;color:var(--muted);font-size:12px;padding:12px}
 .empty{color:var(--muted);font-size:13px}
 #banner{position:fixed;left:12px;right:12px;top:12px;background:var(--accent);color:#06210f;padding:14px 16px;border-radius:12px;font-weight:600;z-index:20;box-shadow:0 10px 30px #0009;cursor:pointer}
 </style>
@@ -82,10 +83,13 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
   <div class="row">
     <button class="btn" id="roiBtn">✏️ Draw watch area (e.g. the street)</button>
     <button class="btn hidden" id="roiClear">Clear area</button>
+    <button class="btn" id="ignBtn">🚫 Draw ignore area (bird house, tree…)</button>
+    <button class="btn hidden" id="ignClear">Clear ignore areas</button>
     <label class="check"><input type="checkbox" id="sShowMotion"> Show detected motion (yellow)</label>
     <span class="check">Alert on:</span>
     <label class="check"><input type="checkbox" id="sPeople"> 🚶 People</label>
     <label class="check"><input type="checkbox" id="sVehicles"> 🚗 Vehicles</label>
+    <label class="check"><input type="checkbox" id="sAnimals"> 🐕 Cats &amp; dogs</label>
   </div>
   <p class="hint">Tip for 50 m+: draw a tight box around the street. Movement outside it is ignored, and the box is zoomed in at full camera resolution.</p>
 
@@ -96,6 +100,7 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
     <span class="pill">People in view <b id="pPeople">0</b></span>
     <span class="pill">Walking <b id="pWalking">0</b></span>
     <span class="pill">Last alert <b id="pLast">–</b></span>
+    <span class="pill hidden" id="hiddenWarn" style="color:#ffb020">⚠ Window hidden: keep it visible for full speed</span>
   </div>
 
   <details id="pairBox" open>
@@ -136,8 +141,8 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
       </label>
       <label class="check"><input type="checkbox" id="sFar"> Far mode (50 m+): also alert on person-shaped walking movement that is too small for the AI to confirm (orange box)</label>
       <label class="field">Minimum seconds between alerts
-        <input type="number" id="sGap" min="0" max="600" step="1">
-        <span class="hint">0 = alert for every new walking person straight away.</span>
+        <input type="number" id="sGap" min="5" max="600" step="1">
+        <span class="hint">Each new object still alerts only once. At least 5 s, so the free alert service doesn't block you.</span>
       </label>
     </div>
   </details>
@@ -148,7 +153,7 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
 
 <!-- ============ ALERTS MODE (phone) ============ -->
 <section id="viewerView" class="hidden">
-  <p>This page shows an alert with a snapshot as soon as the laptop camera sees a person or vehicle moving.</p>
+  <p>This page shows an alert with a snapshot as soon as the laptop camera sees a person, vehicle, cat or dog moving.</p>
   <div class="row">
     <input type="text" id="vTopic" placeholder="alert topic" style="flex:1;min-width:180px">
     <button class="btn primary" id="vConnect">Connect</button>
@@ -190,10 +195,11 @@ function randId(n = 12) {
 }
 const DEFAULTS = { topic: 'hd-' + randId(), email: DEFAULT_EMAIL, sendEmail: true,
   minScore: 0.45, moveSens: 0.3, minGap: 0, cameraId: '',
-  motionThr: 16, farMode: true, showMotion: true, roi: null, people: true, vehicles: true };
+  motionThr: 16, farMode: true, showMotion: true, roi: null, people: true, vehicles: true, animals: true, ignore: [] };
 // what the AI may report, and as which kind (bicycles: the rider is the person)
-const KIND = { person: 'person', car: 'vehicle', truck: 'vehicle', bus: 'vehicle', motorcycle: 'vehicle' };
-const wanted = k => (k === 'person' && S.people) || (k === 'vehicle' && S.vehicles);
+const KIND = { person: 'person', car: 'vehicle', truck: 'vehicle', bus: 'vehicle', motorcycle: 'vehicle', cat: 'animal', dog: 'animal' };
+const wanted = k => (k === 'person' && S.people) || (k === 'vehicle' && S.vehicles) || (k === 'animal' && S.animals);
+const COLOR = { person: '#3ddc84', vehicle: '#c58cff', animal: '#ff8fd0' };
 // storage that never throws (blocked in some private modes)
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -202,6 +208,8 @@ const store = {
 let S = { ...DEFAULTS };
 try { S = { ...DEFAULTS, ...JSON.parse(store.get('hd-settings') || '{}') }; } catch {}
 const save = () => store.set('hd-settings', JSON.stringify(S));
+S.minGap = Math.max(5, S.minGap || 0);         // ntfy.sh blocks more than ~1 message / 5 s
+if (!Array.isArray(S.ignore)) S.ignore = [];
 
 const hash = new URLSearchParams(location.hash.slice(1));
 if (hash.get('topic')) S.topic = hash.get('topic');
@@ -220,9 +228,28 @@ function addCard(container, img, title, time, sub) {
   container.querySelector('.empty')?.remove();
   const a = document.createElement(img ? 'a' : 'div');
   a.className = 'card';
-  if (img) { a.href = img; a.target = '_blank'; a.rel = 'noopener'; }
+  if (img && !img.startsWith('expired:')) { a.href = img; a.target = '_blank'; a.rel = 'noopener'; }
   a.innerHTML = `${img ? `<img alt="">` : ''}<div><b></b><div class="t"></div><div class="s t"></div></div>`;
-  if (img) a.querySelector('img').src = img;
+  if (img) {
+    const im = a.querySelector('img');
+    const showNote = text => {                   // instead of a "?" icon
+      const ph = document.createElement('div');
+      ph.className = 'noimg'; ph.textContent = text;
+      im.replaceWith(ph);
+    };
+    if (img.startsWith('expired:')) showNote('📷 Snapshot expired (the server keeps them 3 h)');
+    else {
+      // The picture can take a few seconds to be ready, and phone networks
+      // drop requests. Keep trying for ~30 s before giving up.
+      const delays = [1000, 2000, 4000, 8000, 15000];
+      let tries = 0;
+      im.onerror = () => {
+        if (tries >= delays.length) return showNote('📷 Snapshot could not be loaded. Tap to open it.');
+        setTimeout(() => { im.src = img + (img.includes('?') ? '&' : '?') + 'retry=' + (++tries); }, delays[tries]);
+      };
+      im.src = img;
+    }
+  }
   a.querySelector('b').textContent = title;
   a.querySelectorAll('.t')[0].textContent = time;
   a.querySelector('.s').textContent = sub || '';
@@ -246,7 +273,7 @@ function setMode(m) {
   $('tabCam').classList.toggle('on', m === 'camera');
   $('tabView').classList.toggle('on', m === 'viewer');
   if (m === 'camera') refreshPairing();
-  if (m === 'viewer') { $('vTopic').value = S.topic; if (!es) viewerConnect(); }
+  if (m === 'viewer') { $('vTopic').value = S.topic; if (!es || esTopic !== S.topic) viewerConnect(); }
 }
 $('tabCam').onclick = () => setMode('camera');
 $('tabView').onclick = () => setMode('viewer');
@@ -259,9 +286,46 @@ const roiCanvas = document.createElement('canvas'), rctx = roiCanvas.getContext(
 const cropCanvas = document.createElement('canvas'), cctx = cropCanvas.getContext('2d');
 cropCanvas.width = cropCanvas.height = 300;
 const mCanvas = document.createElement('canvas'), mctx = mCanvas.getContext('2d', { willReadFrequently: true });
+// "Heat map": how often each spot of the picture is moving. A bird house, a
+// feeder or a tree in the wind moves almost all the time and gets hot;
+// a person or car only passes through and leaves the street cool.
+const HW = 80, HH = 45;
+let heat = new Float32Array(HW * HH), heatChecks = 0;
+function updateHeat(blobs, W, H) {
+  const hit = new Uint8Array(HW * HH);
+  for (const b of blobs) {
+    const x0 = Math.floor(b.x / W * HW), x1 = Math.min(HW - 1, Math.floor((b.x + b.w) / W * HW));
+    const y0 = Math.floor(b.y / H * HH), y1 = Math.min(HH - 1, Math.floor((b.y + b.h) / H * HH));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) hit[y * HW + x] = 1;
+  }
+  const a = heatChecks++ < 150 ? 0.04 : 0.01;     // learn faster in the first ~30 s
+  for (let i = 0; i < heat.length; i++) heat[i] += (hit[i] - heat[i]) * a;
+}
+// hottest spot under the box, including one cell around it
+function hotAt(box, W, H) {
+  const x0 = Math.max(0, Math.floor(box[0] / W * HW) - 1), x1 = Math.min(HW - 1, Math.floor((box[0] + box[2]) / W * HW) + 1);
+  const y0 = Math.max(0, Math.floor(box[1] / H * HH) - 1), y1 = Math.min(HH - 1, Math.floor((box[1] + box[3]) / H * HH) + 1);
+  let mx = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mx = Math.max(mx, heat[y * HW + x]);
+  return mx;
+}
 let bg = null, prevG = null, lastBlobs = [], errCount = 0, usingCamera = false;
 let model = null, stream = null, running = false, runToken = 0;
 let lastDets = [], tracks = [], nextId = 1, lastAlertAt = -Infinity, cycleTimes = [], wakeLock = null;
+
+// Browsers slow down timers of hidden or covered windows (down to once a
+// minute). A timer inside a Web Worker keeps ticking, so detection goes on.
+const tick = (() => {
+  try {
+    const w = new Worker(URL.createObjectURL(new Blob(['onmessage=e=>setTimeout(()=>postMessage(0),e.data)'], { type: 'text/javascript' })));
+    let waiting = null;
+    w.onmessage = () => { const r = waiting; waiting = null; r?.(); };
+    return ms => new Promise(r => { waiting = r; w.postMessage(ms); });
+  } catch { return ms => new Promise(r => setTimeout(r, ms)); }
+})();
+document.addEventListener('visibilitychange', () => {
+  $('hiddenWarn')?.classList.toggle('hidden', !(document.hidden && running));
+});
 
 async function loadModel() {
   if (model) return;
@@ -273,30 +337,56 @@ async function loadModel() {
   $('pModel').textContent = 'ready';
 }
 
+let startGen = 0, retryDelay = 2000, retryTimer2 = null;
 async function startCamera() {
+  const gen = ++startGen;                      // a newer start or Stop cancels this one
+  clearTimeout(retryTimer2);
   stopSource();
   const c = { audio: false, video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 15 } } };
   if (S.cameraId) c.video.deviceId = { exact: S.cameraId };
+  let st;
   try {
-    stream = await navigator.mediaDevices.getUserMedia(c);
+    st = await navigator.mediaDevices.getUserMedia(c);
   } catch (e) {
-    if (S.cameraId) { S.cameraId = ''; save(); return startCamera(); }
+    if (S.cameraId && gen === startGen) { S.cameraId = ''; save(); return startCamera(); }
     throw e;
   }
+  if (gen !== startGen) { st.getTracks().forEach(t => t.stop()); return; }
+  stream = st;
   video.srcObject = stream;
   await video.play();
+  if (gen !== startGen) return;
   usingCamera = true;
   store.set('hd-run', '1');                    // auto-start again after a reload
   // camera dropped out (USB, sleep, other app): restart it
-  stream.getVideoTracks()[0].onended = () => { if (usingCamera) setTimeout(() => autoStart(), 2000); };
+  stream.getVideoTracks()[0].onended = () => { if (usingCamera && gen === startGen) setTimeout(autoStart, 2000); };
   listCameras();
   await begin();
+  retryDelay = 2000;
 }
+// keeps trying (2 s, 4 s, 8 s … up to 1 min) until the camera is back
 async function autoStart() {
+  clearTimeout(retryTimer2);
   try { await startCamera(); }
-  catch (e) { $('ph').classList.remove('hidden'); $('ph').innerHTML = `<b>Camera stopped.</b> ${e.message}<br>Press Start camera.`; }
+  catch (e) {
+    if (store.get('hd-run') !== '1') return;    // user pressed Stop
+    $('ph').classList.remove('hidden');
+    $('ph').innerHTML = `<b>Camera not available</b> (${e.message}).<br>Trying again in ${Math.round(retryDelay / 1000)} s…`;
+    retryTimer2 = setTimeout(autoStart, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 60000);
+  }
 }
+// watchdog: frozen picture or stuck detection = restart
+let lastCycleAt = 0, lastVideoTime = -1, lastVideoChange = 0;
+setInterval(() => {
+  if (!running || !usingCamera) return;
+  const now = Date.now();
+  if (video.currentTime !== lastVideoTime) { lastVideoTime = video.currentTime; lastVideoChange = now; }
+  if (now - lastVideoChange > 30000) { lastVideoChange = now; console.warn('picture frozen: restarting camera'); autoStart(); }
+  if (lastCycleAt && now - lastCycleAt > 90000) { console.warn('detection stuck: reloading'); location.reload(); }
+}, 5000);
 async function startFile(file) {
+  startGen++; clearTimeout(retryTimer2); store.set('hd-run', '');
   stopSource(); usingCamera = false;
   video.srcObject = null;
   video.src = URL.createObjectURL(file);
@@ -321,6 +411,8 @@ async function begin() {
   if (token !== runToken) return;
   $('ph').classList.add('hidden');
   tracks = []; lastDets = []; lastBlobs = []; bg = null; running = true;
+  heat.fill(0); heatChecks = 0;
+  lastCycleAt = lastVideoChange = Date.now();
   $('pRes').textContent = `${video.videoWidth}×${video.videoHeight}`;
   $('startBtn').classList.add('hidden'); $('stopBtn').classList.remove('hidden');
   requestWake();
@@ -342,8 +434,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---- render loop (smooth video + latest boxes) ---- */
+let lastDraw = 0;
 function drawLoop(token) {
   if (token !== runToken) return;
+  const t = performance.now();
+  if (t - lastDraw < 66) { requestAnimationFrame(() => drawLoop(token)); return; }
+  lastDraw = t;
   if (video.videoWidth && (disp.width !== video.videoWidth || disp.height !== video.videoHeight)) {
     disp.width = video.videoWidth; disp.height = video.videoHeight;
   }
@@ -356,7 +452,7 @@ function drawLoop(token) {
 }
 function drawOverlay(ctx, W, H) {
   const lw = Math.max(1.5, W / 700);
-  const r = drawing ? normRect(drawing.a, drawing.b) : S.roi && roiPx(W, H);
+  const r = drawing && drawMode === 'roi' ? normRect(drawing.a, drawing.b) : S.roi && roiPx(W, H);
   if (r) {                                       // dim everything outside the watch area
     ctx.fillStyle = '#0008';
     ctx.fillRect(0, 0, W, r.y); ctx.fillRect(0, r.y + r.h, W, H - r.y - r.h);
@@ -364,7 +460,21 @@ function drawOverlay(ctx, W, H) {
     ctx.lineWidth = lw * 1.5; ctx.strokeStyle = '#4da3ff'; ctx.setLineDash([lw * 6, lw * 4]);
     ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.setLineDash([]);
   }
+  const ign = ignorePx(W, H);
+  if (drawing && drawMode === 'ignore') ign.push(normRect(drawing.a, drawing.b));
+  for (const g of ign) {
+    ctx.fillStyle = '#ff5c5c33'; ctx.fillRect(g.x, g.y, g.w, g.h);
+    ctx.lineWidth = lw; ctx.strokeStyle = '#ff5c5c'; ctx.strokeRect(g.x, g.y, g.w, g.h);
+    ctx.fillStyle = '#ff5c5c'; ctx.font = `600 ${Math.max(11, W / 90)}px -apple-system, sans-serif`;
+    ctx.textBaseline = 'top'; ctx.fillText('ignored', g.x + 4, g.y + 3);
+  }
   if (S.showMotion) {
+    ctx.fillStyle = '#ff5c5c';
+    for (let i = 0; i < heat.length; i++) if (heat[i] > 0.25) {
+      ctx.globalAlpha = Math.min(0.35, heat[i] * 0.4);
+      ctx.fillRect((i % HW) * W / HW, Math.floor(i / HW) * H / HH, W / HW + 1, H / HH + 1);
+    }
+    ctx.globalAlpha = 1;
     ctx.lineWidth = lw; ctx.strokeStyle = '#ffe14d';
     for (const b of lastBlobs) ctx.strokeRect(b.x, b.y, b.w, b.h);
   }
@@ -375,18 +485,18 @@ function drawBoxes(ctx, dets, W) {
   ctx.textBaseline = 'top';
   for (const d of dets) {
     const [x, y, w, h] = d.bbox;
-    const col = !d.moving ? '#b0b6c3' : d.far ? '#ffb020' : d.kind === 'vehicle' ? '#c58cff' : '#3ddc84';
+    const col = !d.moving ? '#b0b6c3' : d.far ? '#ffb020' : COLOR[d.kind] || '#3ddc84';
     ctx.lineWidth = lw; ctx.strokeStyle = col;
     ctx.setLineDash(d.moving ? [] : [lw * 3, lw * 2]);
     // pad tiny (far away) boxes so they stay visible
     const p = Math.max(0, (fs * 1.6 - Math.min(w, h)) / 2);
     ctx.strokeRect(x - p, y - p, w + 2 * p, h + 2 * p);
     ctx.setLineDash([]);
-    const veh = d.kind === 'vehicle';
+    const FAR = { person: 'Walking (far)', vehicle: 'Vehicle (far)', animal: 'Animal (far)' };
     const label = d.far
-      ? (d.moving ? (veh ? 'Vehicle (far)' : 'Walking (far)') : 'Motion')
-      : veh ? `${d.label || 'vehicle'}${d.moving ? ' moving' : ''} ${Math.round(d.score * 100)}%`
-            : `${d.moving ? 'Walking' : 'Person'} ${Math.round(d.score * 100)}%`;
+      ? (d.moving ? FAR[d.kind] : 'Motion')
+      : d.kind === 'person' ? `${d.moving ? 'Walking' : 'Person'} ${Math.round(d.score * 100)}%`
+      : `${d.label || d.kind}${d.moving ? ' moving' : ''} ${Math.round(d.score * 100)}%`;
     const tw = ctx.measureText(label).width + fs * 0.6;
     const ly = Math.max(0, y - p - fs * 1.4);
     ctx.fillStyle = col; ctx.fillRect(x - p, ly, tw, fs * 1.35);
@@ -408,7 +518,7 @@ async function detectLoop(token) {
         $('pFps').textContent = (cycleTimes.length / 3).toFixed(1);
         $('pPeople').textContent = lastDets.length;
         $('pWalking').textContent = lastDets.filter(d => d.moving).length;
-        errCount = 0;
+        errCount = 0; lastCycleAt = Date.now();
       } catch (e) {
         console.error(e);
         if (++errCount >= 5) {                   // model / GPU in a bad state: reload it
@@ -419,7 +529,7 @@ async function detectLoop(token) {
         }
       }
     }
-    await new Promise(r => setTimeout(r, 20));
+    await tick(20);
   }
 }
 
@@ -438,6 +548,8 @@ function roiPx(W, H) {
   return { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H };
 }
 const inRoi = (b, r) => { const c = center(b); return c.x >= r.x && c.x <= r.x + r.w && c.y >= r.y && c.y <= r.y + r.h; };
+const ignorePx = (W, H) => S.ignore.map(r => ({ x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H }));
+const ignored = (b, W, H) => ignorePx(W, H).some(r => inRoi(b, r));
 
 async function detectPeople(src, W, H) {
   const out = [];
@@ -452,7 +564,8 @@ async function detectPeople(src, W, H) {
   const roi = roiPx(W, H);
   // 1. whole watch area
   if (S.roi) {
-    roiCanvas.width = Math.round(roi.w); roiCanvas.height = Math.round(roi.h);
+    const rw = Math.round(roi.w), rh = Math.round(roi.h);
+    if (roiCanvas.width !== rw || roiCanvas.height !== rh) { roiCanvas.width = rw; roiCanvas.height = rh; }
     rctx.drawImage(src, roi.x, roi.y, roi.w, roi.h, 0, 0, roiCanvas.width, roiCanvas.height);
     add(await model.detect(roiCanvas, 20, S.minScore), roi.x, roi.y, 1);
   } else {
@@ -461,6 +574,7 @@ async function detectPeople(src, W, H) {
   // 2. motion
   const blobs = findMotion(src, W, H, roi);
   lastBlobs = blobs;
+  updateHeat(blobs, W, H);
   // 3. zoom into the moving spots (biggest first, at most 6 per check)
   const done = [];
   for (const b of blobs.slice(0, 6)) {
@@ -469,22 +583,24 @@ async function detectPeople(src, W, H) {
     const side = Math.min(W, H, Math.max(90, Math.max(b.w, b.h) * 3));
     const sx = clamp(c.x - side / 2, 0, W - side), sy = clamp(c.y - side / 2, 0, H - side);
     cctx.drawImage(src, sx, sy, side, side, 0, 0, 300, 300);
-    add(await model.detect(cropCanvas, 10, Math.max(0.25, S.minScore - 0.1)), sx, sy, side / 300);
+    add(await model.detect(cropCanvas, 10, Math.max(0.35, S.minScore - 0.1)), sx, sy, side / 300);
     done.push({ x: sx, y: sy, s: side });
   }
-  let dets = nms(out).filter(d => inRoi(d.bbox, roi));
-  // 4. far mode
-  if (S.farMode) {
+  let dets = nms(out).filter(d => inRoi(d.bbox, roi) && !ignored(d.bbox, W, H));
+  // 4. far mode (after ~10 s, once the page has learned which spots move all the time)
+  if (S.farMode && heatChecks >= 60) {
     for (const b of blobs) {
       const bb = [b.x, b.y, b.w, b.h];
       const ratio = b.h / b.w;
-      if (b.h > H * 0.5 || ratio > 5) continue;
-      // upright shape = person, wide shape = vehicle, in between = unclear: skip
+      if (b.h > H * 0.5 || b.w > W * 0.5 || ratio > 5) continue;   // huge = light / shadow change
+      // upright shape = person; wide shape = vehicle if car-sized, else a cat/dog;
+      // in between = unclear: skip
       let kind = ratio >= 1.15 ? 'person' : ratio <= 0.8 ? 'vehicle' : null;
-      // a car on the street is still ~50+ px long at 100 m; dogs/cats/birds are much smaller
-      if (kind === 'vehicle' && b.w < H * 0.045) kind = null;
+      // a car on the street is still ~50+ px long at 100 m; a cat or dog is much smaller
+      if (kind === 'vehicle' && b.w < H * 0.045) kind = b.w >= H * 0.012 ? 'animal' : null;
       if (!kind || !wanted(kind)) continue;
       if (dets.some(d => overlap(d.bbox, bb).ios > 0.2)) continue;      // AI already has it
+      if (hotAt(bb, W, H) > 0.25) continue;     // a spot that is always moving (bird house, tree)
       dets.push({ bbox: bb, score: 0, far: true, kind });
     }
   }
@@ -506,25 +622,36 @@ function findMotion(src, W, H, roi) {
   const sc = W / mw;
   const rx0 = roi.x / sc, rx1 = (roi.x + roi.w) / sc, ry0 = roi.y / sc, ry1 = (roi.y + roi.h) / sc;
   const thr = S.motionThr;
+  // ignore areas, as a pixel mask in the small copy
+  const ign = new Uint8Array(n);
+  for (const r of ignorePx(W, H)) {
+    const x0 = Math.max(0, (r.x / sc) | 0), x1 = Math.min(mw, Math.ceil((r.x + r.w) / sc));
+    const y0 = Math.max(0, (r.y / sc) | 0), y1 = Math.min(mh, Math.ceil((r.y + r.h) / sc));
+    for (let y = y0; y < y1; y++) ign.fill(1, y * mw + x0, y * mw + x1);
+  }
+  // the webcam keeps adjusting brightness; take out the overall shift first
+  let sg = 0, sb = 0, sp = 0, m = 0;
+  for (let i = 0; i < n; i += 7) { sg += g[i]; sb += bg[i]; sp += prevG[i]; m++; }
+  const off = (sg - sb) / m, offP = (sg - sp) / m;
   let changed = 0;
   for (let y = 0; y < mh; y++) {
     const inY = y >= ry0 && y <= ry1;
     for (let x = 0; x < mw; x++) {
-      const i = y * mw + x, diff = Math.abs(g[i] - bg[i]);
+      const i = y * mw + x, diff = Math.abs(g[i] - bg[i] - off);
       const moving = diff > thr;
       if (moving) {
         changed++;
-        if (inY && x >= rx0 && x <= rx1) {
+        if (inY && x >= rx0 && x <= rx1 && !ign[i]) {
           const k = ((y / C) | 0) * cw + ((x / C) | 0);
           cells[k]++;
-          if (Math.abs(g[i] - prevG[i]) > thr) live[k] = 1;   // changed since the last check
+          if (Math.abs(g[i] - prevG[i] - offP) > thr) live[k] = 1;   // changed since the last check
         }
       }
       bg[i] += (g[i] - bg[i]) * (moving ? 0.01 : 0.06);   // learn the empty scene slowly
     }
   }
   prevG = g;
-  if (changed > n * 0.3) return [];             // whole picture changed (light, exposure)
+  if (changed > n * 0.3) { bg = g.slice(); return []; }   // whole picture changed (light): start fresh
   const act = k => cells[k] >= 2;
   const seenC = new Uint8Array(cw * ch), blobs = [];
   for (let k0 = 0; k0 < cw * ch; k0++) {
@@ -566,19 +693,26 @@ function nms(dets) {
 
 /* ---- tracker: follows each person over time to tell walking from standing ---- */
 const center = b => ({ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2 });
-function matchScore(t, d) {
+function matchScore(t, d, now) {
   if (t.kind !== (d.kind || 'person')) return 0;
   const last = t.hist[t.hist.length - 1];
   const o = overlap(last.box, d.bbox).iou;
   if (o > 0.1) return 1 + o;
-  // search radius grows with the object's size (fast, wide cars need more)
+  // search radius grows with the object's size (wide cars need more)
   const c = center(d.bbox), h = Math.max(last.h, d.bbox[3], last.box[2], d.bbox[2]);
-  const dist = Math.hypot(c.x - last.x, c.y - last.y);
+  let dist = Math.hypot(c.x - last.x, c.y - last.y);
+  // also compare with where it should be by now at its current speed,
+  // so fast cars that jump far between checks keep their identity
+  const prev = t.hist[t.hist.length - 2];
+  if (prev && last.t > prev.t) {
+    const k = (now - last.t) / (last.t - prev.t);
+    dist = Math.min(dist, Math.hypot(c.x - (last.x + (last.x - prev.x) * k), c.y - (last.y + (last.y - prev.y) * k)));
+  }
   return dist < 1.5 * h ? 1 - dist / (1.5 * h) : 0;
 }
 function updateTracks(dets, now) {
   const pairs = [];
-  tracks.forEach((t, ti) => dets.forEach((d, di) => { const s = matchScore(t, d); if (s > 0) pairs.push([s, ti, di]); }));
+  tracks.forEach((t, ti) => dets.forEach((d, di) => { const s = matchScore(t, d, now); if (s > 0) pairs.push([s, ti, di]); }));
   pairs.sort((a, b) => b[0] - a[0]);
   const usedT = new Set(), usedD = new Set();
   for (const [, ti, di] of pairs) {
@@ -589,13 +723,16 @@ function updateTracks(dets, now) {
   dets.forEach(d => {
     if (!d.track) { d.track = { id: nextId++, kind: d.kind || 'person', hist: [], alerted: false, moving: false }; tracks.push(d.track); }
     const t = d.track;
-    t.hist.push({ ...center(d.bbox), h: d.bbox[3], box: d.bbox, t: now, far: !!d.far });
+    // mot: is there actual pixel motion here? (stops a box that just jumps between
+    // two detection passes from looking like movement)
+    const mot = !!d.far || lastBlobs.some(b => overlap([b.x, b.y, b.w, b.h], d.bbox).ios > 0.15);
+    t.hist.push({ ...center(d.bbox), h: d.bbox[3], box: d.bbox, t: now, far: !!d.far, mot });
     t.lastSeen = now;
   });
   tracks = tracks.filter(t => now - t.lastSeen < 4000);   // forget people gone for 4 s
   for (const t of tracks) {
     t.hist = t.hist.filter(p => now - p.t < 5000);       // look at the last 5 s
-    t.confirmed = t.hist.some(p => !p.far);        // the AI saw a person at least once
+    t.confirmed = t.hist.filter(p => !p.far).length >= 2;   // the AI recognised it at least twice
     t.moving = isMoving(t);
   }
   dets.forEach(d => { d.moving = d.track.moving; d.id = d.track.id; d.far = !d.track.confirmed; d.kind = d.track.kind; });
@@ -606,60 +743,178 @@ function isMoving(t) {
   const far = !t.confirmed;
   const dur = last.t - h[0].t;
   // unconfirmed shapes must be seen longer, so a single flicker never alerts
-  if (h.length < (far ? 4 : 3) || dur < (far ? 1500 : 400)) return false;
-  const mh = h.reduce((s, p) => s + p.h, 0) / h.length;
-  const a = h[0];
-  let maxd = 0;
-  for (const p of h) maxd = Math.max(maxd, Math.hypot(p.x - a.x, p.y - a.y));
-  const grow = Math.abs(last.h - a.h);                    // walking towards / away from the camera
-  const moved = maxd / mh >= S.moveSens || grow / mh >= S.moveSens * 1.5;
-  if (!far || t.kind === 'vehicle') return moved;
-  // walking or running speed only: under ~3.5 body heights per second.
-  // A car at street speed covers far more; birds dart around even faster.
-  const speed = Math.hypot(last.x - a.x, last.y - a.y) / mh / (dur / 1000);
-  return moved && speed <= 3.5;
+  if (h.length < (far ? 6 : 3) || dur < (far ? 2000 : 400)) return false;
+  // size: height for people/animals, length for vehicles
+  const mh = h.reduce((s, p) => s + (t.kind === 'vehicle' ? p.box[2] : p.h), 0) / h.length;
+  // Average the positions over 0.4 s slices. Between two checks a far walker
+  // moves only a few pixels, less than the box jitter; judging direction on
+  // raw steps would see a zigzag (and would depend on how fast the computer is).
+  const r = [];
+  for (const p of h) {
+    const k = Math.floor((p.t - h[0].t) / 400);
+    const s = r[r.length - 1];
+    if (s && s.k === k) { s.x += (p.x - s.x) / ++s.n; s.y += (p.y - s.y) / s.n; }
+    else r.push({ k, x: p.x, y: p.y, n: 1 });
+  }
+  if (r.length < 2) return false;
+  const a = r[0], z = r[r.length - 1];
+  // net = start to now; path = every slice-to-slice step added up.
+  // Something that swings or flutters in place (bird house, branch, a bird
+  // hopping around the feeder) has a long path but almost no net distance.
+  const net = Math.hypot(z.x - a.x, z.y - a.y);
+  let path = 0;
+  for (let i = 1; i < r.length; i++) path += Math.hypot(r[i].x - r[i - 1].x, r[i].y - r[i - 1].y);
+  const straight = path ? net / path : 0;
+  const grow = Math.abs(last.h - h[0].h);                 // walking towards / away from the camera
+  if (!far) {
+    if (h.slice(-3).filter(p => p.mot).length < 2) return false;   // no real pixel motion
+    return straight >= 0.4 && (net / mh >= S.moveSens || grow / mh >= S.moveSens * 1.5);
+  }
+  // unconfirmed (far) shapes: stricter, must cross a real distance in a fairly straight line
+  if (r.length < 5 || straight < 0.6 || net / mh < Math.max(S.moveSens, 0.8)) return false;
+  // must cover a real distance on screen (≥ 2% of the picture width) …
+  if (net < 0.02 * (video.videoWidth || 1920)) return false;
+  // … and never jump: a jump means the tracker swapped between two things
+  if (t.kind !== 'vehicle') for (let i = 1; i < h.length; i++)
+    if (Math.hypot(h[i].x - h[i - 1].x, h[i].y - h[i - 1].y) > 2.5 * Math.max(h[i].box[2], h[i].box[3])) return false;
+  // and keep heading the same way: most steps must go along the overall direction
+  // (a bird hopping around a feeder goes back and forth)
+  const ux = (z.x - a.x) / net, uy = (z.y - a.y) / net;
+  let along = 0;
+  for (let i = 1; i < r.length; i++) if ((r[i].x - r[i - 1].x) * ux + (r[i].y - r[i - 1].y) * uy > 0) along++;
+  if (along / (r.length - 1) < 0.75) return false;
+  if (t.kind === 'vehicle') {
+    // a real car keeps roughly its size and isn't absurdly fast (insects at the lens are)
+    const ws = h.map(p => p.box[2]);
+    return Math.max(...ws) / Math.min(...ws) <= 2.5 && net / mh / (dur / 1000) <= 8;
+  }
+  // people: walking/running speed, under ~3.5 body heights per second;
+  // cats/dogs: under ~8 body heights per second. Flying birds are much faster.
+  return net / mh / (dur / 1000) <= (t.kind === 'animal' ? 8 : 3.5);
 }
 
 /* ---- alerts ---- */
+// If tracking loses an object for a moment it comes back as a "new" one.
+// We remember where each alerted object was last seen, so the same car or
+// person never alerts twice.
+let alerted = [];   // { kind, x, y, s, t }
 function checkAlerts(dets, now) {
-  const walking = dets.filter(d => d.moving);
-  if (!walking.some(d => !d.track.alerted)) return;      // nobody new walking
-  if (now - lastAlertAt < S.minGap * 1000) return;
-  walking.forEach(d => d.track.alerted = true);           // one alert per person
+  // only a moment: a new car entering at the same spot 10 s later is a new car
+  // stopped objects (bus stop, red light) are remembered 60 s, moving ones a moment
+  alerted = alerted.filter(a => now - a.t < (a.slow ? 60000 : 4000));
+  const remember = d => {
+    const c = center(d.bbox), size = Math.max(d.bbox[2], d.bbox[3]);
+    const a = alerted.find(a => a.id === d.track.id);
+    // velocity over the last ~1 s, to predict where it is while it's out of sight
+    const h = d.track.hist, q = h[h.length - 1];
+    const p = h.find(p => q.t - p.t <= 1200) || h[0];
+    const dt = (q.t - p.t) / 1000;
+    const vx = dt > 0.2 ? (q.x - p.x) / dt : 0, vy = dt > 0.2 ? (q.y - p.y) / dt : 0;
+    const slow = Math.hypot(vx, vy) / size < 0.3;
+    const e = { id: d.track.id, kind: d.track.kind, x: c.x, y: c.y, vx, vy, s: size, t: now, slow };
+    if (a) Object.assign(a, e); else alerted.push(e);
+  };
+  for (const d of dets) if (d.track.alerted) remember(d);  // follow already-alerted objects
+  const fresh = [];
+  for (const d of dets.filter(d => d.moving && !d.track.alerted)) {
+    const c = center(d.bbox), size = Math.max(d.bbox[2], d.bbox[3]);
+    const same = alerted.find(a => {
+      if (a.kind !== d.track.kind) return false;
+      const k = Math.min(now - a.t, 4000) / 1000;          // where it should be by now
+      return Math.hypot(a.x + a.vx * k - c.x, a.y + a.vy * k - c.y) < 1.5 * Math.max(size, a.s);
+    });
+    if (same) { d.track.alerted = true; remember(d); }      // it's one we already reported
+    else fresh.push(d);
+  }
+  if (!fresh.length) return;
+  // snapshot right now, even if sending has to wait (see the send queue)
+  for (const d of dets.filter(d => d.moving)) { d.track.alerted = true; remember(d); }
   lastAlertAt = now;
-  sendAlert(dets);
+  sendAlert(dets, fresh[0]);
 }
-async function sendAlert(dets) {
+
+// The free alert service accepts about one message per 5 s. Snapshots are
+// taken immediately and queued; the queue sends them one by one.
+const sendQueue = [];
+let sending = false, lastSentAt = 0;
+async function pumpQueue() {
+  if (sending) return;
+  sending = true;
+  while (sendQueue.length) {
+    const waitMs = lastSentAt + S.minGap * 1000 - Date.now();
+    if (waitMs > 0) await new Promise(r => setTimeout(r, waitMs));
+    const job = sendQueue.shift();
+    job.st.textContent = 'sending…';
+    lastSentAt = Date.now();
+    const result = await publish(job.blob, job.title, job.msg);
+    for (const st of job.sts || [job.st]) st.textContent = st === job.st ? result : 'combined · ' + result;
+  }
+  sending = false;
+}
+// If an alert is still waiting, the new one replaces it (newest snapshot) and
+// the message says how many were combined, so the phone is never minutes behind.
+function enqueue(job) {
+  const waiting = sendQueue[sendQueue.length - 1];
+  if (waiting) {
+    job.merged = (waiting.merged || 1) + 1;
+    job.sts = [...(waiting.sts || [waiting.st]), job.st];
+    job.title = `${job.title} · ${job.merged} alerts`;
+    job.msg = `${job.merged} detections in a few seconds, latest: ${job.msg}`;
+    waiting.st.textContent = 'combined into the next alert';
+    sendQueue[sendQueue.length - 1] = job;
+  } else sendQueue.push(job);
+  job.st.textContent = sending ? 'queued…' : 'sending…';
+  pumpQueue();
+}
+async function sendAlert(dets, focus) {
+  try { await buildAlert(dets, focus); }
+  catch (e) {
+    console.error(e);   // snapshot failed: still send a text alert
+    enqueue({ blob: new Blob(['alert'], { type: 'text/plain' }), title: '🚨 Movement detected', msg: 'Snapshot failed: ' + e.message,
+      st: addCard($('camLog'), null, 'Alert (no snapshot)', new Date().toLocaleString(), '') });
+  }
+}
+async function buildAlert(dets, focus) {
   const mv = dets.filter(d => d.moving);
-  const nP = mv.filter(d => d.kind !== 'vehicle').length, nV = mv.length - nP;
+  const count = k => mv.filter(d => d.kind === k).length;
+  const nP = count('person'), nV = count('vehicle'), nA = count('animal');
   const farOnly = mv.every(d => d.far);
   const when = new Date();
-  const blob = await snapshot(dets, when);
-  const what = [nP && `🚶 ${nP} ${nP > 1 ? 'people' : 'person'}`, nV && `🚗 ${nV} vehicle${nV > 1 ? 's' : ''}`].filter(Boolean).join(' + ');
+  const blob = await snapshot(dets, when, focus);
+  const what = [nP && `🚶 ${nP} ${nP > 1 ? 'people' : 'person'}`, nV && `🚗 ${nV} vehicle${nV > 1 ? 's' : ''}`,
+    nA && `🐕 ${nA} animal${nA > 1 ? 's' : ''}`].filter(Boolean).join(' + ');
   const st = addCard($('camLog'), URL.createObjectURL(blob), what, when.toLocaleString(), 'sending…');
   $('pLast').textContent = when.toLocaleTimeString();
   $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 1200);
   const msg = `${what} moving${farOnly ? ' (far away, too small for the AI to confirm)' : ''}, seen ${when.toLocaleString()}`;
-  const title = (nP ? (nV ? 'Person + vehicle' : 'Person walking') : 'Vehicle moving') + (farOnly ? ' (far)' : '');
-  st.textContent = await publish(blob, (nP ? '🚶 ' : '🚗 ') + title, msg);
+  const k = focus?.kind || 'person';
+  const title = { person: '🚶 Person walking', vehicle: '🚗 Vehicle moving', animal: '🐕 Cat/dog moving' }[k] + (farOnly ? ' (far)' : '');
+  enqueue({ blob, title, msg, st });
 }
+let emailPausedUntil = 0;
 async function publish(blob, title, message) {
-  const q = new URLSearchParams({ title, message, filename: `person-${Date.now()}.jpg`, tags: 'walking', priority: 'high' });
-  const email = S.sendEmail && S.email.trim();
+  const q = new URLSearchParams({ title, message, filename: `alert-${Date.now()}.jpg`, tags: 'rotating_light', priority: 'high' });
+  const email = S.sendEmail && S.email.trim() && Date.now() > emailPausedUntil ? S.email.trim() : '';
   if (email) q.set('email', email);
-  const send = () => fetch(`${NTFY}/${encodeURIComponent(S.topic)}?${q}`, { method: 'PUT', body: blob });
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const once = () => fetch(`${NTFY}/${encodeURIComponent(S.topic)}?${q}`,
+    { method: 'PUT', body: blob, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+  const send = async () => { try { return await once(); } catch { await wait(5000); return once(); } };
   try {
     let r = await send();
-    if (!r.ok && email) {                                 // e.g. daily email limit reached: still push
-      const code = r.status; q.delete('email'); r = await send();
-      if (r.ok) return `pushed ✓ · email failed (HTTP ${code}, maybe daily limit)`;
+    if (r.status === 429 && !email) { await wait(6000); r = await send(); }   // too fast: try once more
+    if (!r.ok && email) {
+      // the free email quota is small: stop asking for email for 3 h, keep pushing
+      const code = r.status; emailPausedUntil = Date.now() + 3 * 3600e3;
+      q.delete('email'); await wait(code === 429 ? 6000 : 0); r = await send();
+      if (r.ok) return `pushed ✓ · email failed (HTTP ${code}), email paused for 3 h`;
     }
-    if (!r.ok) return `failed: HTTP ${r.status}`;
+    if (!r.ok) return `failed: HTTP ${r.status}${r.status === 429 ? ' (too many alerts, slowed down)' : ''}`;
     return email ? 'pushed ✓ · emailed ✓' : 'pushed ✓';
   } catch (e) { return 'failed: ' + e.message; }
 }
-async function snapshot(dets, when) {
-  const W = video.videoWidth || 1280, H = video.videoHeight || 720, s = Math.min(1, 1280 / W);
+async function snapshot(dets, when, focus) {
+  const W = video.videoWidth || 1280, H = video.videoHeight || 720, s = Math.min(1, 1024 / W);
   const c = document.createElement('canvas');
   c.width = Math.round(W * s); c.height = Math.round(H * s);
   const x = c.getContext('2d');
@@ -667,7 +922,7 @@ async function snapshot(dets, when) {
   else { x.fillStyle = '#222'; x.fillRect(0, 0, c.width, c.height); }
   x.save(); x.scale(s, s); drawBoxes(x, dets, W); x.restore();
   // zoomed inset of the first walking person, useful when they are far away
-  const d = dets.find(d => d.moving);
+  const d = focus || dets.find(d => d.moving);
   if (d && video.readyState >= 2) {
     const [bx, by, bw, bh] = d.bbox, side = Math.max(60, Math.max(bw, bh) * 2.2);
     const sx = Math.max(0, Math.min(W - side, bx + bw / 2 - side / 2));
@@ -680,7 +935,7 @@ async function snapshot(dets, when) {
   const label = when.toLocaleString();
   x.fillStyle = '#000a'; x.fillRect(8, c.height - 34, x.measureText(label).width + 16, 26);
   x.fillStyle = '#fff'; x.fillText(label, 16, c.height - 12);
-  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('could not encode snapshot')), 'image/jpeg', 0.72));
 }
 
 /* ---- camera UI ---- */
@@ -692,7 +947,7 @@ $('startBtn').onclick = async () => {
     $('ph').innerHTML = `<b>Could not start the camera.</b><br>${e.message}<br><span class="hint">Allow camera access in the browser. The page must be opened over https (GitHub Pages) or as a local file.</span>`;
   }
 };
-$('stopBtn').onclick = () => { usingCamera = false; store.set('hd-run', ''); stopSource(); $('ph').classList.remove('hidden'); $('ph').innerHTML = 'Stopped.'; };
+$('stopBtn').onclick = () => { startGen++; clearTimeout(retryTimer2); usingCamera = false; store.set('hd-run', ''); stopSource(); $('ph').classList.remove('hidden'); $('ph').innerHTML = 'Stopped.'; };
 $('camSel').onchange = () => { S.cameraId = $('camSel').value; save(); if (stream) $('startBtn').onclick(); };
 $('fileIn').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -715,14 +970,18 @@ function canvasPoint(e) {
   return { x: clamp((e.clientX - r.left - ox) / s, 0, disp.width), y: clamp((e.clientY - r.top - oy) / s, 0, disp.height) };
 }
 const normRect = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
-function setDrawMode(on) {
-  drawMode = on; disp.classList.toggle('drawing', on);
-  $('roiBtn').textContent = on ? 'Drag over the video…' : '✏️ Draw watch area (e.g. the street)';
+function setDrawMode(m) {
+  drawMode = m; disp.classList.toggle('drawing', !!m);
+  $('roiBtn').textContent = m === 'roi' ? 'Drag over the video…' : '✏️ Draw watch area (e.g. the street)';
+  $('ignBtn').textContent = m === 'ignore' ? 'Drag over the bird house / tree…' : '🚫 Draw ignore area (bird house, tree…)';
 }
-$('roiBtn').onclick = () => {
-  if (!running) { $('ph').classList.remove('hidden'); $('ph').innerHTML = 'Start the camera first, then draw the watch area on the video.'; return; }
-  setDrawMode(!drawMode);
-};
+function toggleDraw(m) {
+  if (!running) { $('ph').classList.remove('hidden'); $('ph').innerHTML = 'Start the camera first, then draw on the video.'; return; }
+  setDrawMode(drawMode === m ? false : m);
+}
+$('roiBtn').onclick = () => toggleDraw('roi');
+$('ignBtn').onclick = () => toggleDraw('ignore');
+$('ignClear').onclick = () => { S.ignore = []; save(); bg = null; $('ignClear').classList.add('hidden'); };
 $('roiClear').onclick = () => { S.roi = null; save(); bg = null; $('roiClear').classList.add('hidden'); };
 disp.addEventListener('pointerdown', e => {
   if (!drawMode) return;
@@ -732,12 +991,13 @@ disp.addEventListener('pointerdown', e => {
 disp.addEventListener('pointermove', e => { if (drawing) drawing.b = canvasPoint(e); });
 disp.addEventListener('pointerup', () => {
   if (!drawing) return;
-  const r = normRect(drawing.a, drawing.b);
+  const r = normRect(drawing.a, drawing.b), m = drawMode;
   drawing = null; setDrawMode(false);
-  if (r.w < 20 || r.h < 20) return;
-  S.roi = { x: r.x / disp.width, y: r.y / disp.height, w: r.w / disp.width, h: r.h / disp.height };
+  if (r.w < 10 || r.h < 10) return;
+  const nr = { x: r.x / disp.width, y: r.y / disp.height, w: r.w / disp.width, h: r.h / disp.height };
+  if (m === 'roi') { S.roi = nr; $('roiClear').classList.remove('hidden'); }
+  else { S.ignore.push(nr); $('ignClear').classList.remove('hidden'); }
   save(); bg = null; tracks = [];
-  $('roiClear').classList.remove('hidden');
 });
 
 function bindSettings() {
@@ -756,8 +1016,10 @@ function bindSettings() {
   bind('sShowMotion', 'showMotion');
   bind('sPeople', 'people');
   bind('sVehicles', 'vehicles');
+  bind('sAnimals', 'animals');
   $('roiClear').classList.toggle('hidden', !S.roi);
-  bind('sGap', 'minGap', 'change', v => Math.max(0, Number(v) || 0));
+  $('ignClear').classList.toggle('hidden', !S.ignore.length);
+  bind('sGap', 'minGap', 'change', v => Math.max(5, Number(v) || 5));
   $('newTopic').onclick = () => { S.topic = 'hd-' + randId(); $('sTopic').value = S.topic; save(); refreshPairing(); };
   showVals();
 }
@@ -791,15 +1053,28 @@ $('copyLink').onclick = async () => {
 // Our own reconnect loop: phones drop connections whenever the screen dims,
 // the network switches or the browser pauses the tab. After reconnecting we
 // ask for everything since the last alert we saw, so nothing is lost.
-let es = null, connectedAt = 0, lastId = null, retryMs = 2000, retryTimer = null, lastBeat = 0;
+let es = null, esTopic = '', connectedAt = 0, lastId = null, retryMs = 2000, retryTimer = null, lastBeat = 0;
+let seenUntil = 0, openServerTime = 0, viewerWake = null;
 const seen = new Set();
 function viewerConnect() {
   const topic = $('vTopic').value.trim();
   if (!topic) { $('vState').textContent = 'enter the topic shown on the laptop'; return; }
-  if (topic !== S.topic) { lastId = null; seen.clear(); }
-  S.topic = topic; save();
+  if (topic !== esTopic) seen.clear();
+  S.topic = esTopic = topic; save();
+  // history of the last 6 h is always shown; only alerts newer than the last
+  // one this phone already saw vibrate (so nothing missed during a reload is lost)
+  lastId = null;
+  seenUntil = Number(store.get('hd-seen-' + topic)) || 0;
+  openServerTime = 0;
   connectedAt = Date.now();
   openStream();
+  keepViewerAwake();
+}
+async function keepViewerAwake() {
+  try { if (mode === 'viewer' && document.visibilityState === 'visible' && !viewerWake) {
+    viewerWake = await navigator.wakeLock?.request('screen');
+    viewerWake?.addEventListener('release', () => { viewerWake = null; });
+  } } catch {}
 }
 function openStream() {
   es?.close(); clearTimeout(retryTimer);
@@ -807,15 +1082,24 @@ function openStream() {
   es = new EventSource(`${NTFY}/${encodeURIComponent(S.topic)}/sse?since=${lastId || '6h'}`);
   const beat = () => { lastBeat = Date.now(); retryMs = 2000; $('vState').textContent = 'connected · watching · ' + new Date().toLocaleTimeString(); };
   es.onopen = beat;
-  es.addEventListener('open', beat);
+  es.addEventListener('open', e => {
+    beat();
+    try { const d = JSON.parse(e.data); if (!openServerTime && d.time) openServerTime = d.time; } catch {}
+  });
   es.addEventListener('keepalive', beat);
   es.onmessage = e => {
     beat();
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.event !== 'message' || seen.has(m.id)) return;
-    seen.add(m.id); lastId = m.id;
-    const isNew = m.time * 1000 >= connectedAt - 3000;   // older ones are history: no vibration
-    addCard($('vLog'), m.attachment?.url, m.title || 'Alert', new Date(m.time * 1000).toLocaleString(), m.message);
+    seen.add(m.id); lastId = m.id;                  // reconnects only fetch what came after this
+    // compare with the server's clock, not the phone's (they can differ)
+    const isNew = seenUntil ? m.time > seenUntil
+      : (openServerTime ? m.time >= openServerTime - 3 : m.time * 1000 >= connectedAt - 3000);
+    if (m.time > (Number(store.get('hd-seen-' + S.topic)) || 0)) store.set('hd-seen-' + S.topic, String(m.time));
+    const serverNow = openServerTime ? openServerTime + (Date.now() - connectedAt) / 1000 : Date.now() / 1000;
+    const att = m.attachment;
+    const img = att && (!att.expires || att.expires > serverNow) ? att.url : 'expired:';
+    addCard($('vLog'), img, m.title || 'Alert', new Date(m.time * 1000).toLocaleString(), m.message);
     if (isNew) ring(m);
   };
   es.onerror = () => {
@@ -829,6 +1113,7 @@ function openStream() {
 setInterval(() => { if (es && mode === 'viewer' && Date.now() - lastBeat > 120000) openStream(); }, 15000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && es && Date.now() - lastBeat > 30000) openStream();
+  if (document.visibilityState === 'visible') keepViewerAwake();
 });
 window.addEventListener('online', () => { if (es) openStream(); });
 let titleTimer;
