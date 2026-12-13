@@ -22,6 +22,7 @@ h3{margin:22px 0 4px;font-size:15px}
 .placeholder{position:absolute;color:var(--muted);text-align:center;padding:20px;max-width:520px}
 .flash{position:absolute;inset:0;border:5px solid var(--accent);border-radius:12px;pointer-events:none;opacity:0;transition:opacity .4s}
 .flash.on{opacity:1}
+#disp.drawing{cursor:crosshair;touch-action:none}
 #video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .status{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .pill{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--muted)}
@@ -78,9 +79,19 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
     <label class="btn" title="Check the detector on a recorded clip">Test with a video file<input type="file" id="fileIn" accept="video/*" hidden></label>
     <button class="btn" id="testBtn">Send test alert</button>
   </div>
+  <div class="row">
+    <button class="btn" id="roiBtn">✏️ Draw watch area (e.g. the street)</button>
+    <button class="btn hidden" id="roiClear">Clear area</button>
+    <label class="check"><input type="checkbox" id="sShowMotion"> Show detected motion (yellow)</label>
+    <span class="check">Alert on:</span>
+    <label class="check"><input type="checkbox" id="sPeople"> 🚶 People</label>
+    <label class="check"><input type="checkbox" id="sVehicles"> 🚗 Vehicles</label>
+  </div>
+  <p class="hint">Tip for 50 m+: draw a tight box around the street. Movement outside it is ignored, and the box is zoomed in at full camera resolution.</p>
 
   <div class="status">
     <span class="pill">Model <b id="pModel">not loaded</b></span>
+    <span class="pill">Camera <b id="pRes">–</b></span>
     <span class="pill">Checks/sec <b id="pFps">–</b></span>
     <span class="pill">People in view <b id="pPeople">0</b></span>
     <span class="pill">Walking <b id="pWalking">0</b></span>
@@ -119,13 +130,11 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
         <input type="range" id="sMove" min="0.1" max="1.5" step="0.05">
         <span class="hint">How far a person must move within 5 seconds to count as walking.</span>
       </label>
-      <label class="field">Range boost (tiling)
-        <select id="sTiles">
-          <option value="1">Off: fastest</option>
-          <option value="2">2×2 tiles: far (recommended)</option>
-          <option value="3">3×3 tiles: very far, slow</option>
-        </select>
+      <label class="field">Motion sensitivity: <b id="vMotion"></b>
+        <input type="range" id="sMotion" min="6" max="50" step="1">
+        <span class="hint">Lower notices smaller, fainter movement far away. Raise it if rain, trees or window reflections cause noise.</span>
       </label>
+      <label class="check"><input type="checkbox" id="sFar"> Far mode (50 m+): also alert on person-shaped walking movement that is too small for the AI to confirm (orange box)</label>
       <label class="field">Minimum seconds between alerts
         <input type="number" id="sGap" min="0" max="600" step="1">
         <span class="hint">0 = alert for every new walking person straight away.</span>
@@ -139,7 +148,7 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
 
 <!-- ============ ALERTS MODE (phone) ============ -->
 <section id="viewerView" class="hidden">
-  <p>This page shows an alert with a snapshot as soon as the laptop camera sees someone walking.</p>
+  <p>This page shows an alert with a snapshot as soon as the laptop camera sees a person or vehicle moving.</p>
   <div class="row">
     <input type="text" id="vTopic" placeholder="alert topic" style="flex:1;min-width:180px">
     <button class="btn primary" id="vConnect">Connect</button>
@@ -159,8 +168,9 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
 <script>
 /* ------------------------------------------------------------------ *
  *  Human Detector: one file, two modes.
- *  Camera mode: TensorFlow.js COCO-SSD finds "person" only (ignores
- *  cars, animals, ...). A simple tracker raises an alert only for people
+ *  Camera mode: motion finder + zoomed TensorFlow.js COCO-SSD checks find
+ *  "person" only (ignores cars, animals, ...); far mode adds person-shaped
+ *  movement at walking speed for people too small for the AI. A simple tracker raises an alert only for people
  *  who actually move. Alerts are published to ntfy.sh (no account):
  *  push to phone + snapshot, and optional email.
  *  Alerts mode: subscribes to the same ntfy topic and shows the alerts.
@@ -179,7 +189,11 @@ function randId(n = 12) {
   return Array.from(a, b => (b % 36).toString(36)).join('');
 }
 const DEFAULTS = { topic: 'hd-' + randId(), email: DEFAULT_EMAIL, sendEmail: true,
-  minScore: 0.45, moveSens: 0.3, tiles: 2, minGap: 0, cameraId: '' };
+  minScore: 0.45, moveSens: 0.3, minGap: 0, cameraId: '',
+  motionThr: 16, farMode: true, showMotion: true, roi: null, people: true, vehicles: true };
+// what the AI may report, and as which kind (bicycles: the rider is the person)
+const KIND = { person: 'person', car: 'vehicle', truck: 'vehicle', bus: 'vehicle', motorcycle: 'vehicle' };
+const wanted = k => (k === 'person' && S.people) || (k === 'vehicle' && S.vehicles);
 // storage that never throws (blocked in some private modes)
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -213,7 +227,11 @@ function addCard(container, img, title, time, sub) {
   a.querySelectorAll('.t')[0].textContent = time;
   a.querySelector('.s').textContent = sub || '';
   container.prepend(a);
-  while (container.children.length > 40) container.lastChild.remove();
+  while (container.children.length > 40) {
+    const old = container.lastChild;
+    if (old.href?.startsWith('blob:')) URL.revokeObjectURL(old.href);
+    old.remove();
+  }
   return a.querySelector('.s');
 }
 const viewerLink = () => location.origin + location.pathname + '#viewer&topic=' + encodeURIComponent(S.topic);
@@ -237,7 +255,11 @@ $('tabView').onclick = () => setMode('viewer');
  *  CAMERA MODE
  * =================================================================== */
 const video = $('video'), disp = $('disp'), dctx = disp.getContext('2d');
-const tileCanvas = document.createElement('canvas'), tctx = tileCanvas.getContext('2d');
+const roiCanvas = document.createElement('canvas'), rctx = roiCanvas.getContext('2d');
+const cropCanvas = document.createElement('canvas'), cctx = cropCanvas.getContext('2d');
+cropCanvas.width = cropCanvas.height = 300;
+const mCanvas = document.createElement('canvas'), mctx = mCanvas.getContext('2d', { willReadFrequently: true });
+let bg = null, prevG = null, lastBlobs = [], errCount = 0, usingCamera = false;
 let model = null, stream = null, running = false, runToken = 0;
 let lastDets = [], tracks = [], nextId = 1, lastAlertAt = -Infinity, cycleTimes = [], wakeLock = null;
 
@@ -263,11 +285,19 @@ async function startCamera() {
   }
   video.srcObject = stream;
   await video.play();
+  usingCamera = true;
+  store.set('hd-run', '1');                    // auto-start again after a reload
+  // camera dropped out (USB, sleep, other app): restart it
+  stream.getVideoTracks()[0].onended = () => { if (usingCamera) setTimeout(() => autoStart(), 2000); };
   listCameras();
   await begin();
 }
+async function autoStart() {
+  try { await startCamera(); }
+  catch (e) { $('ph').classList.remove('hidden'); $('ph').innerHTML = `<b>Camera stopped.</b> ${e.message}<br>Press Start camera.`; }
+}
 async function startFile(file) {
-  stopSource();
+  stopSource(); usingCamera = false;
   video.srcObject = null;
   video.src = URL.createObjectURL(file);
   video.loop = true;
@@ -290,7 +320,8 @@ async function begin() {
   await loadModel();
   if (token !== runToken) return;
   $('ph').classList.add('hidden');
-  tracks = []; lastDets = []; running = true;
+  tracks = []; lastDets = []; lastBlobs = []; bg = null; running = true;
+  $('pRes').textContent = `${video.videoWidth}×${video.videoHeight}`;
   $('startBtn').classList.add('hidden'); $('stopBtn').classList.remove('hidden');
   requestWake();
   drawLoop(token);
@@ -318,9 +349,25 @@ function drawLoop(token) {
   }
   if (video.readyState >= 2) {
     dctx.drawImage(video, 0, 0, disp.width, disp.height);
+    drawOverlay(dctx, disp.width, disp.height);
     drawBoxes(dctx, lastDets, disp.width);
   }
   requestAnimationFrame(() => drawLoop(token));
+}
+function drawOverlay(ctx, W, H) {
+  const lw = Math.max(1.5, W / 700);
+  const r = drawing ? normRect(drawing.a, drawing.b) : S.roi && roiPx(W, H);
+  if (r) {                                       // dim everything outside the watch area
+    ctx.fillStyle = '#0008';
+    ctx.fillRect(0, 0, W, r.y); ctx.fillRect(0, r.y + r.h, W, H - r.y - r.h);
+    ctx.fillRect(0, r.y, r.x, r.h); ctx.fillRect(r.x + r.w, r.y, W - r.x - r.w, r.h);
+    ctx.lineWidth = lw * 1.5; ctx.strokeStyle = '#4da3ff'; ctx.setLineDash([lw * 6, lw * 4]);
+    ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.setLineDash([]);
+  }
+  if (S.showMotion) {
+    ctx.lineWidth = lw; ctx.strokeStyle = '#ffe14d';
+    for (const b of lastBlobs) ctx.strokeRect(b.x, b.y, b.w, b.h);
+  }
 }
 function drawBoxes(ctx, dets, W) {
   const lw = Math.max(2, W / 450), fs = Math.max(12, W / 70);
@@ -328,14 +375,18 @@ function drawBoxes(ctx, dets, W) {
   ctx.textBaseline = 'top';
   for (const d of dets) {
     const [x, y, w, h] = d.bbox;
-    const col = d.moving ? '#3ddc84' : '#b0b6c3';
+    const col = !d.moving ? '#b0b6c3' : d.far ? '#ffb020' : d.kind === 'vehicle' ? '#c58cff' : '#3ddc84';
     ctx.lineWidth = lw; ctx.strokeStyle = col;
     ctx.setLineDash(d.moving ? [] : [lw * 3, lw * 2]);
     // pad tiny (far away) boxes so they stay visible
     const p = Math.max(0, (fs * 1.6 - Math.min(w, h)) / 2);
     ctx.strokeRect(x - p, y - p, w + 2 * p, h + 2 * p);
     ctx.setLineDash([]);
-    const label = `${d.moving ? 'Walking' : 'Person'} ${Math.round(d.score * 100)}%`;
+    const veh = d.kind === 'vehicle';
+    const label = d.far
+      ? (d.moving ? (veh ? 'Vehicle (far)' : 'Walking (far)') : 'Motion')
+      : veh ? `${d.label || 'vehicle'}${d.moving ? ' moving' : ''} ${Math.round(d.score * 100)}%`
+            : `${d.moving ? 'Walking' : 'Person'} ${Math.round(d.score * 100)}%`;
     const tw = ctx.measureText(label).width + fs * 0.6;
     const ly = Math.max(0, y - p - fs * 1.4);
     ctx.fillStyle = col; ctx.fillRect(x - p, ly, tw, fs * 1.35);
@@ -357,38 +408,146 @@ async function detectLoop(token) {
         $('pFps').textContent = (cycleTimes.length / 3).toFixed(1);
         $('pPeople').textContent = lastDets.length;
         $('pWalking').textContent = lastDets.filter(d => d.moving).length;
-      } catch (e) { console.error(e); }
+        errCount = 0;
+      } catch (e) {
+        console.error(e);
+        if (++errCount >= 5) {                   // model / GPU in a bad state: reload it
+          errCount = 0; $('pModel').textContent = 'reloading…';
+          try { model?.dispose?.(); } catch {}
+          model = null;
+          try { await loadModel(); } catch (err) { console.error(err); await new Promise(r => setTimeout(r, 5000)); }
+        }
+      }
     }
     await new Promise(r => setTimeout(r, 20));
   }
 }
 
-// Runs COCO-SSD on the whole frame and on overlapping tiles.
-// The model shrinks its input to 300×300, so tiles make distant people
-// several times bigger to the model.
+// Detection pipeline, built for people far away:
+//  1. the AI looks at the whole watch area (catches people close by)
+//  2. a motion finder spots every moving thing, even a few pixels big
+//  3. each moving spot is cut out at full camera resolution, zoomed in and
+//     checked by the AI again (catches people far away)
+//  4. far mode: person-shaped movement the AI still can't confirm also
+//     counts (orange). The tracker then requires walking speed, so cars and
+//     birds (too fast) and things that sway in place are ignored.
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function roiPx(W, H) {
+  const r = S.roi;
+  if (!r) return { x: 0, y: 0, w: W, h: H };
+  return { x: r.x * W, y: r.y * H, w: r.w * W, h: r.h * H };
+}
+const inRoi = (b, r) => { const c = center(b); return c.x >= r.x && c.x <= r.x + r.w && c.y >= r.y && c.y <= r.y + r.h; };
+
 async function detectPeople(src, W, H) {
   const out = [];
-  const add = (preds, ox, oy) => {
+  const add = (preds, ox, oy, sc) => {
     for (const p of preds) {
-      if (p.class !== 'person') continue;          // humans only
+      const kind = KIND[p.class];                    // people + vehicles only (no animals etc.)
+      if (!kind || !wanted(kind)) continue;
       const [x, y, w, h] = p.bbox;
-      out.push({ bbox: [ox + x, oy + y, w, h], score: p.score });
+      out.push({ bbox: [ox + x * sc, oy + y * sc, w * sc, h * sc], score: p.score, kind, label: p.class });
     }
   };
-  add(await model.detect(src, 30, S.minScore), 0, 0);
-  const n = +S.tiles;
-  if (n > 1) {
-    const ov = 0.2;                                  // 20% overlap so nobody is cut in half
-    const tw = Math.round(W / (n - (n - 1) * ov)), th = Math.round(H / (n - (n - 1) * ov));
-    tileCanvas.width = tw; tileCanvas.height = th;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const sx = Math.min(W - tw, Math.round(i * tw * (1 - ov)));
-      const sy = Math.min(H - th, Math.round(j * th * (1 - ov)));
-      tctx.drawImage(src, sx, sy, tw, th, 0, 0, tw, th);
-      add(await model.detect(tileCanvas, 30, S.minScore), sx, sy);
+  const roi = roiPx(W, H);
+  // 1. whole watch area
+  if (S.roi) {
+    roiCanvas.width = Math.round(roi.w); roiCanvas.height = Math.round(roi.h);
+    rctx.drawImage(src, roi.x, roi.y, roi.w, roi.h, 0, 0, roiCanvas.width, roiCanvas.height);
+    add(await model.detect(roiCanvas, 20, S.minScore), roi.x, roi.y, 1);
+  } else {
+    add(await model.detect(src, 20, S.minScore), 0, 0, 1);
+  }
+  // 2. motion
+  const blobs = findMotion(src, W, H, roi);
+  lastBlobs = blobs;
+  // 3. zoom into the moving spots (biggest first, at most 6 per check)
+  const done = [];
+  for (const b of blobs.slice(0, 6)) {
+    const c = center([b.x, b.y, b.w, b.h]);
+    if (done.some(d => c.x > d.x && c.x < d.x + d.s && c.y > d.y && c.y < d.y + d.s)) continue;
+    const side = Math.min(W, H, Math.max(90, Math.max(b.w, b.h) * 3));
+    const sx = clamp(c.x - side / 2, 0, W - side), sy = clamp(c.y - side / 2, 0, H - side);
+    cctx.drawImage(src, sx, sy, side, side, 0, 0, 300, 300);
+    add(await model.detect(cropCanvas, 10, Math.max(0.25, S.minScore - 0.1)), sx, sy, side / 300);
+    done.push({ x: sx, y: sy, s: side });
+  }
+  let dets = nms(out).filter(d => inRoi(d.bbox, roi));
+  // 4. far mode
+  if (S.farMode) {
+    for (const b of blobs) {
+      const bb = [b.x, b.y, b.w, b.h];
+      const ratio = b.h / b.w;
+      if (b.h > H * 0.5 || ratio > 5) continue;
+      // upright shape = person, wide shape = vehicle, in between = unclear: skip
+      let kind = ratio >= 1.15 ? 'person' : ratio <= 0.8 ? 'vehicle' : null;
+      // a car on the street is still ~50+ px long at 100 m; dogs/cats/birds are much smaller
+      if (kind === 'vehicle' && b.w < H * 0.045) kind = null;
+      if (!kind || !wanted(kind)) continue;
+      if (dets.some(d => overlap(d.bbox, bb).ios > 0.2)) continue;      // AI already has it
+      dets.push({ bbox: bb, score: 0, far: true, kind });
     }
   }
-  return nms(out);
+  return dets;
+}
+
+// Background subtraction on a 640 px wide copy: anything that differs from
+// the learned empty scene is motion. Returns boxes in camera pixels.
+function findMotion(src, W, H, roi) {
+  const mw = 640, mh = Math.round(H * mw / W), n = mw * mh;
+  if (mCanvas.width !== mw || mCanvas.height !== mh) { mCanvas.width = mw; mCanvas.height = mh; bg = null; }
+  mctx.drawImage(src, 0, 0, mw, mh);
+  const px = mctx.getImageData(0, 0, mw, mh).data;
+  const g = new Float32Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = px[j] * 0.299 + px[j + 1] * 0.587 + px[j + 2] * 0.114;
+  if (!bg) { bg = g.slice(); prevG = g; return []; }
+  const C = 2, cw = Math.ceil(mw / C), ch = Math.ceil(mh / C);
+  const cells = new Uint8Array(cw * ch), live = new Uint8Array(cw * ch);
+  const sc = W / mw;
+  const rx0 = roi.x / sc, rx1 = (roi.x + roi.w) / sc, ry0 = roi.y / sc, ry1 = (roi.y + roi.h) / sc;
+  const thr = S.motionThr;
+  let changed = 0;
+  for (let y = 0; y < mh; y++) {
+    const inY = y >= ry0 && y <= ry1;
+    for (let x = 0; x < mw; x++) {
+      const i = y * mw + x, diff = Math.abs(g[i] - bg[i]);
+      const moving = diff > thr;
+      if (moving) {
+        changed++;
+        if (inY && x >= rx0 && x <= rx1) {
+          const k = ((y / C) | 0) * cw + ((x / C) | 0);
+          cells[k]++;
+          if (Math.abs(g[i] - prevG[i]) > thr) live[k] = 1;   // changed since the last check
+        }
+      }
+      bg[i] += (g[i] - bg[i]) * (moving ? 0.01 : 0.06);   // learn the empty scene slowly
+    }
+  }
+  prevG = g;
+  if (changed > n * 0.3) return [];             // whole picture changed (light, exposure)
+  const act = k => cells[k] >= 2;
+  const seenC = new Uint8Array(cw * ch), blobs = [];
+  for (let k0 = 0; k0 < cw * ch; k0++) {
+    if (!act(k0) || seenC[k0]) continue;
+    let minx = 1e9, miny = 1e9, maxx = -1, maxy = -1, cnt = 0, alive = 0;
+    const st = [k0]; seenC[k0] = 1;
+    while (st.length) {
+      const k = st.pop(), kx = k % cw, ky = (k / cw) | 0;
+      cnt++; alive += live[k];
+      if (kx < minx) minx = kx; if (kx > maxx) maxx = kx;
+      if (ky < miny) miny = ky; if (ky > maxy) maxy = ky;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {   // join limbs / gaps
+        const nx = kx + dx, ny = ky + dy;
+        if (nx < 0 || ny < 0 || nx >= cw || ny >= ch) continue;
+        const nk = ny * cw + nx;
+        if (!seenC[nk] && act(nk)) { seenC[nk] = 1; st.push(nk); }
+      }
+    }
+    if (cnt < 3) continue;                       // single noisy pixels
+    if (!alive) continue;                        // "ghost" of something that left / stands still
+    blobs.push({ x: minx * C * sc, y: miny * C * sc, w: (maxx - minx + 1) * C * sc, h: (maxy - miny + 1) * C * sc, cnt });
+  }
+  return blobs.sort((a, b) => b.cnt - a.cnt).slice(0, 25);
 }
 function overlap(a, b) {
   const ix = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
@@ -400,7 +559,7 @@ function nms(dets) {
   dets.sort((a, b) => b.score - a.score);
   const keep = [];
   for (const d of dets) {
-    if (keep.every(k => { const o = overlap(k.bbox, d.bbox); return o.iou < 0.45 && o.ios < 0.75; })) keep.push(d);
+    if (keep.every(k => { if (k.kind !== d.kind) return true; const o = overlap(k.bbox, d.bbox); return o.iou < 0.45 && o.ios < 0.75; })) keep.push(d);
   }
   return keep;
 }
@@ -408,10 +567,12 @@ function nms(dets) {
 /* ---- tracker: follows each person over time to tell walking from standing ---- */
 const center = b => ({ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2 });
 function matchScore(t, d) {
+  if (t.kind !== (d.kind || 'person')) return 0;
   const last = t.hist[t.hist.length - 1];
   const o = overlap(last.box, d.bbox).iou;
   if (o > 0.1) return 1 + o;
-  const c = center(d.bbox), h = Math.max(last.h, d.bbox[3]);
+  // search radius grows with the object's size (fast, wide cars need more)
+  const c = center(d.bbox), h = Math.max(last.h, d.bbox[3], last.box[2], d.bbox[2]);
   const dist = Math.hypot(c.x - last.x, c.y - last.y);
   return dist < 1.5 * h ? 1 - dist / (1.5 * h) : 0;
 }
@@ -426,28 +587,37 @@ function updateTracks(dets, now) {
     dets[di].track = tracks[ti];
   }
   dets.forEach(d => {
-    if (!d.track) { d.track = { id: nextId++, hist: [], alerted: false, moving: false }; tracks.push(d.track); }
+    if (!d.track) { d.track = { id: nextId++, kind: d.kind || 'person', hist: [], alerted: false, moving: false }; tracks.push(d.track); }
     const t = d.track;
-    t.hist.push({ ...center(d.bbox), h: d.bbox[3], box: d.bbox, t: now });
+    t.hist.push({ ...center(d.bbox), h: d.bbox[3], box: d.bbox, t: now, far: !!d.far });
     t.lastSeen = now;
   });
   tracks = tracks.filter(t => now - t.lastSeen < 4000);   // forget people gone for 4 s
   for (const t of tracks) {
     t.hist = t.hist.filter(p => now - p.t < 5000);       // look at the last 5 s
+    t.confirmed = t.hist.some(p => !p.far);        // the AI saw a person at least once
     t.moving = isMoving(t);
   }
-  dets.forEach(d => { d.moving = d.track.moving; d.id = d.track.id; });
+  dets.forEach(d => { d.moving = d.track.moving; d.id = d.track.id; d.far = !d.track.confirmed; d.kind = d.track.kind; });
   return dets;
 }
 function isMoving(t) {
-  const h = t.hist;
-  if (h.length < 3 || h[h.length - 1].t - h[0].t < 400) return false;
+  const h = t.hist, last = h[h.length - 1];
+  const far = !t.confirmed;
+  const dur = last.t - h[0].t;
+  // unconfirmed shapes must be seen longer, so a single flicker never alerts
+  if (h.length < (far ? 4 : 3) || dur < (far ? 1500 : 400)) return false;
   const mh = h.reduce((s, p) => s + p.h, 0) / h.length;
   const a = h[0];
   let maxd = 0;
   for (const p of h) maxd = Math.max(maxd, Math.hypot(p.x - a.x, p.y - a.y));
-  const grow = Math.abs(h[h.length - 1].h - a.h);        // walking towards / away from the camera
-  return maxd / mh >= S.moveSens || grow / mh >= S.moveSens * 1.5;
+  const grow = Math.abs(last.h - a.h);                    // walking towards / away from the camera
+  const moved = maxd / mh >= S.moveSens || grow / mh >= S.moveSens * 1.5;
+  if (!far || t.kind === 'vehicle') return moved;
+  // walking or running speed only: under ~3.5 body heights per second.
+  // A car at street speed covers far more; birds dart around even faster.
+  const speed = Math.hypot(last.x - a.x, last.y - a.y) / mh / (dur / 1000);
+  return moved && speed <= 3.5;
 }
 
 /* ---- alerts ---- */
@@ -460,14 +630,18 @@ function checkAlerts(dets, now) {
   sendAlert(dets);
 }
 async function sendAlert(dets) {
-  const n = dets.filter(d => d.moving).length;
+  const mv = dets.filter(d => d.moving);
+  const nP = mv.filter(d => d.kind !== 'vehicle').length, nV = mv.length - nP;
+  const farOnly = mv.every(d => d.far);
   const when = new Date();
   const blob = await snapshot(dets, when);
-  const st = addCard($('camLog'), URL.createObjectURL(blob), `${n} walking`, when.toLocaleString(), 'sending…');
+  const what = [nP && `🚶 ${nP} ${nP > 1 ? 'people' : 'person'}`, nV && `🚗 ${nV} vehicle${nV > 1 ? 's' : ''}`].filter(Boolean).join(' + ');
+  const st = addCard($('camLog'), URL.createObjectURL(blob), what, when.toLocaleString(), 'sending…');
   $('pLast').textContent = when.toLocaleTimeString();
   $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 1200);
-  const msg = `${n} person${n > 1 ? 's' : ''} walking, seen ${when.toLocaleString()}`;
-  st.textContent = await publish(blob, '🚶 Person walking detected', msg);
+  const msg = `${what} moving${farOnly ? ' (far away, too small for the AI to confirm)' : ''}, seen ${when.toLocaleString()}`;
+  const title = (nP ? (nV ? 'Person + vehicle' : 'Person walking') : 'Vehicle moving') + (farOnly ? ' (far)' : '');
+  st.textContent = await publish(blob, (nP ? '🚶 ' : '🚗 ') + title, msg);
 }
 async function publish(blob, title, message) {
   const q = new URLSearchParams({ title, message, filename: `person-${Date.now()}.jpg`, tags: 'walking', priority: 'high' });
@@ -495,12 +669,12 @@ async function snapshot(dets, when) {
   // zoomed inset of the first walking person, useful when they are far away
   const d = dets.find(d => d.moving);
   if (d && video.readyState >= 2) {
-    const [bx, by, bw, bh] = d.bbox, side = Math.max(bw, bh) * 1.8;
+    const [bx, by, bw, bh] = d.bbox, side = Math.max(60, Math.max(bw, bh) * 2.2);
     const sx = Math.max(0, Math.min(W - side, bx + bw / 2 - side / 2));
     const sy = Math.max(0, Math.min(H - side, by + bh / 2 - side / 2));
     const iw = Math.round(c.width * 0.28), ix = c.width - iw - 10;
     x.drawImage(video, sx, sy, Math.min(side, W), Math.min(side, H), ix, 10, iw, iw);
-    x.lineWidth = 3; x.strokeStyle = '#3ddc84'; x.strokeRect(ix, 10, iw, iw);
+    x.lineWidth = 3; x.strokeStyle = d.far ? '#ffb020' : '#3ddc84'; x.strokeRect(ix, 10, iw, iw);
   }
   x.font = '600 18px -apple-system, sans-serif'; x.textBaseline = 'bottom';
   const label = when.toLocaleString();
@@ -518,7 +692,7 @@ $('startBtn').onclick = async () => {
     $('ph').innerHTML = `<b>Could not start the camera.</b><br>${e.message}<br><span class="hint">Allow camera access in the browser. The page must be opened over https (GitHub Pages) or as a local file.</span>`;
   }
 };
-$('stopBtn').onclick = () => { stopSource(); $('ph').classList.remove('hidden'); $('ph').innerHTML = 'Stopped.'; };
+$('stopBtn').onclick = () => { usingCamera = false; store.set('hd-run', ''); stopSource(); $('ph').classList.remove('hidden'); $('ph').innerHTML = 'Stopped.'; };
 $('camSel').onchange = () => { S.cameraId = $('camSel').value; save(); if (stream) $('startBtn').onclick(); };
 $('fileIn').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
@@ -532,6 +706,40 @@ $('testBtn').onclick = async () => {
   st.textContent = await publish(blob, '✅ Test alert', `Human Detector test, ${when.toLocaleString()}`);
 };
 
+// ---- watch area drawing ----
+let drawing = null, drawMode = false;
+function canvasPoint(e) {
+  const r = disp.getBoundingClientRect();
+  const s = Math.min(r.width / disp.width, r.height / disp.height);
+  const ox = (r.width - disp.width * s) / 2, oy = (r.height - disp.height * s) / 2;
+  return { x: clamp((e.clientX - r.left - ox) / s, 0, disp.width), y: clamp((e.clientY - r.top - oy) / s, 0, disp.height) };
+}
+const normRect = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+function setDrawMode(on) {
+  drawMode = on; disp.classList.toggle('drawing', on);
+  $('roiBtn').textContent = on ? 'Drag over the video…' : '✏️ Draw watch area (e.g. the street)';
+}
+$('roiBtn').onclick = () => {
+  if (!running) { $('ph').classList.remove('hidden'); $('ph').innerHTML = 'Start the camera first, then draw the watch area on the video.'; return; }
+  setDrawMode(!drawMode);
+};
+$('roiClear').onclick = () => { S.roi = null; save(); bg = null; $('roiClear').classList.add('hidden'); };
+disp.addEventListener('pointerdown', e => {
+  if (!drawMode) return;
+  const p = canvasPoint(e); drawing = { a: p, b: p };
+  disp.setPointerCapture(e.pointerId);
+});
+disp.addEventListener('pointermove', e => { if (drawing) drawing.b = canvasPoint(e); });
+disp.addEventListener('pointerup', () => {
+  if (!drawing) return;
+  const r = normRect(drawing.a, drawing.b);
+  drawing = null; setDrawMode(false);
+  if (r.w < 20 || r.h < 20) return;
+  S.roi = { x: r.x / disp.width, y: r.y / disp.height, w: r.w / disp.width, h: r.h / disp.height };
+  save(); bg = null; tracks = [];
+  $('roiClear').classList.remove('hidden');
+});
+
 function bindSettings() {
   const bind = (id, key, ev = 'input', parse = v => v) => {
     const el = $(id);
@@ -543,12 +751,21 @@ function bindSettings() {
   bind('sSendEmail', 'sendEmail');
   bind('sScore', 'minScore', 'input', Number);
   bind('sMove', 'moveSens', 'input', Number);
-  bind('sTiles', 'tiles', 'change', Number);
+  bind('sMotion', 'motionThr', 'input', Number);
+  bind('sFar', 'farMode');
+  bind('sShowMotion', 'showMotion');
+  bind('sPeople', 'people');
+  bind('sVehicles', 'vehicles');
+  $('roiClear').classList.toggle('hidden', !S.roi);
   bind('sGap', 'minGap', 'change', v => Math.max(0, Number(v) || 0));
   $('newTopic').onclick = () => { S.topic = 'hd-' + randId(); $('sTopic').value = S.topic; save(); refreshPairing(); };
   showVals();
 }
-function showVals() { $('vScore').textContent = Math.round(S.minScore * 100) + '%'; $('vMove').textContent = S.moveSens.toFixed(2); }
+function showVals() {
+  $('vScore').textContent = Math.round(S.minScore * 100) + '%';
+  $('vMove').textContent = S.moveSens.toFixed(2);
+  $('vMotion').textContent = S.motionThr;
+}
 
 async function refreshPairing() {
   $('sTopic').value = S.topic;
@@ -571,27 +788,49 @@ $('copyLink').onclick = async () => {
 /* =================================================================== *
  *  ALERTS MODE (phone)
  * =================================================================== */
-let es = null, connectedAt = 0;
+// Our own reconnect loop: phones drop connections whenever the screen dims,
+// the network switches or the browser pauses the tab. After reconnecting we
+// ask for everything since the last alert we saw, so nothing is lost.
+let es = null, connectedAt = 0, lastId = null, retryMs = 2000, retryTimer = null, lastBeat = 0;
 const seen = new Set();
 function viewerConnect() {
   const topic = $('vTopic').value.trim();
   if (!topic) { $('vState').textContent = 'enter the topic shown on the laptop'; return; }
+  if (topic !== S.topic) { lastId = null; seen.clear(); }
   S.topic = topic; save();
-  es?.close();
   connectedAt = Date.now();
+  openStream();
+}
+function openStream() {
+  es?.close(); clearTimeout(retryTimer);
   $('vState').textContent = 'connecting…';
-  es = new EventSource(`${NTFY}/${encodeURIComponent(topic)}/sse?since=6h`);
-  es.onopen = () => $('vState').textContent = 'connected · watching';
-  es.onerror = () => $('vState').textContent = 'connection lost · retrying…';
+  es = new EventSource(`${NTFY}/${encodeURIComponent(S.topic)}/sse?since=${lastId || '6h'}`);
+  const beat = () => { lastBeat = Date.now(); retryMs = 2000; $('vState').textContent = 'connected · watching · ' + new Date().toLocaleTimeString(); };
+  es.onopen = beat;
+  es.addEventListener('open', beat);
+  es.addEventListener('keepalive', beat);
   es.onmessage = e => {
+    beat();
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.event !== 'message' || seen.has(m.id)) return;
-    seen.add(m.id);
-    const isNew = m.time * 1000 >= connectedAt - 3000;   // older ones are history: no ringing
+    seen.add(m.id); lastId = m.id;
+    const isNew = m.time * 1000 >= connectedAt - 3000;   // older ones are history: no vibration
     addCard($('vLog'), m.attachment?.url, m.title || 'Alert', new Date(m.time * 1000).toLocaleString(), m.message);
     if (isNew) ring(m);
   };
+  es.onerror = () => {
+    es.close();
+    $('vState').textContent = 'reconnecting… (alerts are not lost)';
+    retryTimer = setTimeout(openStream, retryMs);
+    retryMs = Math.min(retryMs * 2, 30000);
+  };
 }
+// the server sends a heartbeat every ~45 s; no heartbeat for 2 min = dead line
+setInterval(() => { if (es && mode === 'viewer' && Date.now() - lastBeat > 120000) openStream(); }, 15000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && es && Date.now() - lastBeat > 30000) openStream();
+});
+window.addEventListener('online', () => { if (es) openStream(); });
 let titleTimer;
 function ring(m) {
   navigator.vibrate?.([400, 150, 400, 150, 400]);
@@ -624,6 +863,8 @@ bindSettings();
 const isPhone = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
 setMode(hash.has('viewer') ? 'viewer' : hash.has('camera') ? 'camera'
   : store.get('hd-mode') || (isPhone ? 'viewer' : 'camera'));
+// was watching before the page reloaded/crashed: start again by itself
+if (mode === 'camera' && store.get('hd-run') === '1') autoStart();
 </script>
 </body>
 </html>
