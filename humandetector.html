@@ -100,6 +100,7 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
     <span class="pill">People in view <b id="pPeople">0</b></span>
     <span class="pill">Walking <b id="pWalking">0</b></span>
     <span class="pill">Last alert <b id="pLast">–</b></span>
+    <span class="pill">Phone link <b id="pRelay">–</b></span>
     <span class="pill hidden" id="hiddenWarn" style="color:#ffb020">⚠ Window hidden: keep it visible for full speed</span>
   </div>
 
@@ -108,8 +109,8 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
     <div class="pair">
       <div id="qrBox"></div>
       <ol>
-        <li><b>Easiest, works when the phone is locked:</b> install the free <b>ntfy</b> app (iOS/Android, no account needed). Tap <i>+</i> and subscribe to the topic <code id="topicShow"></code>.</li>
-        <li><b>Or use this page on your phone:</b> scan the QR code. It opens this page in <i>Alerts</i> mode: it vibrates (no sound) and shows the snapshots. Keep that page open.</li>
+        <li><b>Use this page on your phone:</b> scan the QR code. It opens this page in <i>Alerts</i> mode: it vibrates (no sound) and shows the snapshots. Keep that page open. It uses two independent free servers at once, so one being down doesn't matter.</li>
+        <li><b>Optional, also works when the phone is locked:</b> the free <b>ntfy</b> app (no account). Tap <i>+</i> and subscribe to the topic <code id="topicShow"></code>. Depends on ntfy.sh, which is sometimes down.</li>
         <li><b>Email</b> goes to <code id="emailShow"></code> as well (if on in the settings).</li>
       </ol>
     </div>
@@ -123,9 +124,9 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
       <label class="field">Alert topic (your private channel; keep it secret)
         <span class="row" style="margin:0"><input type="text" id="sTopic" style="flex:1"><button class="btn" id="newTopic" type="button">New</button></span>
       </label>
-      <label class="field">Alert server
+      <label class="field">ntfy server (only for the ntfy app)
         <input type="text" id="sServer" placeholder="https://ntfy.sh">
-        <span class="hint">Free public server: https://ntfy.sh. If it is down, any other ntfy server works; the phone link includes it.</span>
+        <span class="hint">The phone page does not need this. Default: https://ntfy.sh.</span>
       </label>
       <div class="field">Email
         <input type="email" id="sEmail">
@@ -167,7 +168,7 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
     <button class="btn" id="vEnable">📳 Enable vibration &amp; notifications</button>
   </div>
   <div class="status"><span class="pill">Status <b id="vState">not connected</b></span></div>
-  <p class="hint">Keep this page open with the screen on. When the phone is locked, the browser can't alert you. Use the free <b>ntfy</b> app with the same topic for that.</p>
+  <p class="hint">Keep this page open with the screen on. When the phone is locked, the browser can't alert you (the optional ntfy app can).</p>
   <h3>Alerts</h3>
   <div class="log" id="vLog"><span class="empty">No alerts yet.</span></div>
 </section>
@@ -183,13 +184,21 @@ code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-
  *  movement at walking speed for people too small for the AI. A simple tracker raises an alert only for people
  *  who actually move. Alerts are published to ntfy.sh (no account):
  *  push to phone + snapshot, and optional email.
- *  Alerts mode: subscribes to the same ntfy topic and shows the alerts.
+ *  Alerts mode: listens on two free MQTT servers (encrypted with the topic) and shows the alerts.
  * ------------------------------------------------------------------ */
 const DEFAULT_EMAIL = 'benjamin@gabernig.com';
 const DEFAULT_SERVER = 'https://ntfy.sh';
 const TF_URL   = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js';
 const COCO_URL = 'https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js';
 const QR_URL   = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+const MQTT_URL = 'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
+// Phone link: two independent free MQTT servers (no account) at the same time.
+// If one is down the other delivers. The snapshot travels inside the message,
+// encrypted with a key made from the secret topic, so only your phone can read it.
+const BROKERS = [
+  { name: 'EMQX',   url: 'wss://broker.emqx.io:8084/mqtt' },
+  { name: 'HiveMQ', url: 'wss://broker.hivemq.com:8884/mqtt' },
+];
 
 const $ = id => document.getElementById(id);
 
@@ -270,6 +279,51 @@ function addCard(container, img, title, time, sub) {
   }
   return a.querySelector('.s');
 }
+/* ---------------- relay (shared by camera and phone) ---------------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+async function relayKeys(topic) {
+  const enc = new TextEncoder();
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('hd-chan:' + topic)));
+  const raw = await crypto.subtle.digest('SHA-256', enc.encode('hd-key:' + topic));
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return { base: 'hdx/' + hex(h.slice(0, 16)), key };
+}
+async function seal(key, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj))));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out;
+}
+async function unseal(key, bytes) {
+  const b = new Uint8Array(bytes);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+const b64ToBlobUrl = b64 => {
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([u], { type: 'image/jpeg' }));
+};
+const blobToB64 = blob => new Promise((res, rej) => {
+  const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob);
+});
+// opens one auto-reconnecting connection per server
+async function openRelay(topic, onMessage, subscribe) {
+  await loadScript(MQTT_URL);
+  const { base, key } = await relayKeys(topic);
+  const clients = BROKERS.map(b => {
+    const c = mqtt.connect(b.url, { clientId: 'hd_' + randId(10), clean: true, keepalive: 30,
+      reconnectPeriod: 3000, connectTimeout: 10000, resubscribe: true });
+    c.hdName = b.name;
+    if (subscribe) c.on('connect', () => c.subscribe([`${base}/a`, `${base}/h`], { qos: 1 }));
+    if (onMessage) c.on('message', (t, p) => onMessage(p));
+    c.on('error', () => {});                    // reconnects by itself
+    return c;
+  });
+  return { topic, base, key, clients, end() { clients.forEach(c => c.end(true)); } };
+}
+const relayUp = r => r ? r.clients.filter(c => c.connected).map(c => c.hdName) : [];
+
 const viewerLink = () => location.origin + location.pathname + '#viewer&topic=' + encodeURIComponent(S.topic)
   + (server() !== DEFAULT_SERVER ? '&server=' + encodeURIComponent(server()) : '');
 
@@ -282,8 +336,8 @@ function setMode(m) {
   $('viewerView').classList.toggle('hidden', m !== 'viewer');
   $('tabCam').classList.toggle('on', m === 'camera');
   $('tabView').classList.toggle('on', m === 'viewer');
-  if (m === 'camera') refreshPairing();
-  if (m === 'viewer') { $('vTopic').value = S.topic; if (!es || esTopic !== S.topic) viewerConnect(); }
+  if (m === 'camera') { refreshPairing(); ensureCamRelay().catch(() => {}); }
+  if (m === 'viewer') { $('vTopic').value = S.topic; if (!vRelay || esTopic !== S.topic) viewerConnect(); }
 }
 $('tabCam').onclick = () => setMode('camera');
 $('tabView').onclick = () => setMode('viewer');
@@ -887,8 +941,7 @@ async function pumpQueue() {
     const job = sendQueue.shift();
     job.st.textContent = 'sending…';
     lastSentAt = Date.now();
-    const result = await publish(job.blob, job.title, job.msg);
-    for (const st of job.sts || [job.st]) st.textContent = st === job.st ? result : 'combined · ' + result;
+    await deliver(job.blob, job.title, job.msg, job.sts || [job.st]);
   }
   sending = false;
 }
@@ -933,13 +986,56 @@ async function buildAlert(dets, focus) {
   enqueue({ blob, title, msg, st });
 }
 let emailPausedUntil = 0;
+let camRelay = null, camRelayP = null;
+let camHist = (() => { try { return JSON.parse(store.get('hd-hist') || '[]'); } catch { return []; } })();
+function ensureCamRelay() {
+  if (camRelay && camRelay.topic === S.topic) return Promise.resolve(camRelay);
+  if (camRelayP && camRelayP.topic === S.topic) return camRelayP;
+  camRelay?.end(); camRelay = null;
+  const p = openRelay(S.topic, null, false).then(r => { if (camRelayP === p) camRelay = r; else r.end(); return r; })
+    .catch(e => { camRelayP = null; throw e; });
+  p.topic = S.topic; camRelayP = p;
+  return p;
+}
+async function relaySend(blob, title, msg) {
+  try {
+    const r = await ensureCamRelay();
+    for (let i = 0; i < 50 && !relayUp(r).length; i++) await sleep(200);   // wait up to 10 s for a server
+    const item = { id: randId(8) + Date.now().toString(36), t: Date.now(), title, msg,
+      img: blob.type === 'image/jpeg' ? await blobToB64(blob) : '' };
+    camHist = [...camHist.filter(h => h.topic === S.topic || !h.topic), { ...item, topic: S.topic }].slice(-3);
+    store.set('hd-hist', JSON.stringify(camHist));
+    const live = await seal(r.key, item);
+    const hist = await seal(r.key, { list: camHist.map(({ topic, ...h }) => h) });
+    const ok = [];
+    // QoS 1: each server confirms; a server that is reconnecting gets it as soon as it is back
+    await new Promise(done => {
+      let left = r.clients.length;
+      const t = setTimeout(done, 10000);
+      r.clients.forEach(c => c.publish(`${r.base}/a`, live, { qos: 1 }, err => {
+        if (!err) { ok.push(c.hdName); clearTimeout(t); setTimeout(done, 300); }
+        if (--left === 0) { clearTimeout(t); done(); }
+      }));
+    });
+    r.clients.forEach(c => c.publish(`${r.base}/h`, hist, { qos: 1, retain: true }));   // history for phones that (re)connect later
+    return ok.length ? `sent to phone ✓ (${ok.join(' + ')})` : 'failed: no alert server reachable. Is the internet down? (keeps trying)';
+  } catch (e) { return 'failed: ' + e.message; }
+}
+// phone page via the relay; ntfy (for the ntfy app) in the background, never blocking
+async function deliver(blob, title, msg, sts) {
+  const ntfyP = publish(blob, title, msg);
+  const res = await relaySend(blob, title, msg);
+  const show = n => sts.forEach((st, i) => { st.textContent = (i < sts.length - 1 ? 'combined · ' : '') + res + ' · ntfy app: ' + n; });
+  show('sending…');
+  ntfyP.then(n => show(n.startsWith('pushed') ? '✓' : n.replace(/^failed: /, '✗ ')));
+}
 async function publish(blob, title, message) {
   const q = new URLSearchParams({ title, message, filename: `alert-${Date.now()}.jpg`, tags: 'rotating_light', priority: 'high' });
   const email = S.sendEmail && S.email.trim() && Date.now() > emailPausedUntil ? S.email.trim() : '';
   if (email) q.set('email', email);
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const once = () => fetch(`${server()}/${encodeURIComponent(S.topic)}?${q}`,
-    { method: 'PUT', body: blob, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+    { method: 'PUT', body: blob, signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
   const send = async () => { try { return await once(); } catch { await wait(5000); return once(); } };
   try {
     let r = await send();
@@ -956,7 +1052,7 @@ async function publish(blob, title, message) {
   } catch (e) { return `failed: alert server not reachable (${e.name === 'TimeoutError' ? 'no answer' : e.message}). Is ${server().replace('https://', '')} down?`; }
 }
 async function snapshot(dets, when, focus) {
-  const W = video.videoWidth || 1280, H = video.videoHeight || 720, s = Math.min(1, 1024 / W);
+  const W = video.videoWidth || 1280, H = video.videoHeight || 720, s = Math.min(1, 640 / W);
   const c = document.createElement('canvas');
   c.width = Math.round(W * s); c.height = Math.round(H * s);
   const x = c.getContext('2d');
@@ -973,11 +1069,11 @@ async function snapshot(dets, when, focus) {
     x.drawImage(video, sx, sy, Math.min(side, W), Math.min(side, H), ix, 10, iw, iw);
     x.lineWidth = 3; x.strokeStyle = d.far ? '#ffb020' : '#3ddc84'; x.strokeRect(ix, 10, iw, iw);
   }
-  x.font = '600 18px -apple-system, sans-serif'; x.textBaseline = 'bottom';
+  x.font = '600 14px -apple-system, sans-serif'; x.textBaseline = 'bottom';
   const label = when.toLocaleString();
-  x.fillStyle = '#000a'; x.fillRect(8, c.height - 34, x.measureText(label).width + 16, 26);
-  x.fillStyle = '#fff'; x.fillText(label, 16, c.height - 12);
-  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('could not encode snapshot')), 'image/jpeg', 0.72));
+  x.fillStyle = '#000a'; x.fillRect(6, c.height - 26, x.measureText(label).width + 12, 20);
+  x.fillStyle = '#fff'; x.fillText(label, 12, c.height - 9);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('could not encode snapshot')), 'image/jpeg', 0.6));
 }
 
 /* ---- camera UI ---- */
@@ -1000,7 +1096,7 @@ $('testBtn').onclick = async () => {
   const when = new Date();
   const blob = await snapshot(lastDets, when);
   const st = addCard($('camLog'), URL.createObjectURL(blob), 'Test alert', when.toLocaleString(), 'sending…');
-  st.textContent = await publish(blob, '✅ Test alert', `Human Detector test, ${when.toLocaleString()}`);
+  await deliver(blob, '✅ Test alert', `Human Detector test, ${when.toLocaleString()}`, [st]);
 };
 
 // ---- watch area drawing ----
@@ -1100,111 +1196,78 @@ $('copyLink').onclick = async () => {
 // iPhone Safari, where EventSource is unreliable). If the stream fails, the
 // page asks for new alerts every 10 s until the stream is back, so alerts
 // keep arriving either way.
-let es = null, esTopic = '', connectedAt = 0, lastId = null, retryMs = 2000, retryTimer = null, lastBeat = 0;
-let seenUntil = 0, openServerTime = 0, viewerWake = null, pollTimer = null, streamOk = false;
+let vRelay = null, esTopic = '', seenUntil = 0, connectedAt = 0, lastOk = 0, viewerWake = null, vGen = 0;
 const seen = new Set();
 const vState = t => { $('vState').textContent = t; };
-function viewerConnect() {
+async function viewerConnect() {
   const topic = $('vTopic').value.trim();
   if (!topic) { vState('enter the topic shown on the laptop'); return; }
   if (topic !== esTopic) { seen.clear(); $('vLog').innerHTML = '<span class="empty">No alerts yet.</span>'; }
   S.topic = esTopic = topic; save();
-  // history of the last 6 h is always shown; only alerts newer than the last
-  // one this phone already saw vibrate (so nothing missed during a reload is lost)
-  lastId = null;
-  seenUntil = Number(store.get('hd-seen-' + topic)) || 0;
-  openServerTime = 0;
-  connectedAt = Date.now();
-  retryMs = 2000;
-  openStream();
+  const gen = ++vGen;
+  vRelay?.end(); vRelay = null;
+  seenUntil = Number(store.get('hd-seen2-' + topic)) || 0;
+  connectedAt = lastOk = Date.now();
+  vState('connecting…');
   keepViewerAwake();
+  try {
+    const r = await openRelay(topic, p => onRelay(p, r), true);
+    if (gen !== vGen) return r.end();
+    vRelay = r;
+    r.clients.forEach(c => ['connect', 'close', 'offline', 'reconnect'].forEach(ev => c.on(ev, viewerStatus)));
+  } catch (e) {
+    if (gen !== vGen) return;
+    vState('could not start (' + e.message + '). Retrying in 5 s…');
+    setTimeout(() => { if (gen === vGen) viewerConnect(); }, 5000);
+  }
 }
+function viewerStatus() {
+  if (!vRelay) return;
+  const up = relayUp(vRelay);
+  if (up.length) { lastOk = Date.now(); vState(`connected ✓ (${up.join(' + ')}) · watching · ${new Date().toLocaleTimeString()}`); }
+  else vState(Date.now() - lastOk > 20000
+    ? '⚠ no alert server reachable. Check the phone\'s internet (Wi-Fi/mobile data). Retrying by itself…'
+    : 'connecting…');
+}
+setInterval(() => { if (mode === 'viewer') viewerStatus(); }, 3000);
+setInterval(() => {
+  if (mode !== 'camera') return;
+  if (camRelay && camRelay.topic !== S.topic) ensureCamRelay().catch(() => {});
+  const up = relayUp(camRelay);
+  $('pRelay').textContent = up.length ? `✓ ${up.join(' + ')}` : camRelay ? '⚠ connecting…' : '–';
+}, 3000);
 async function keepViewerAwake() {
   try { if (mode === 'viewer' && document.visibilityState === 'visible' && !viewerWake) {
     viewerWake = await navigator.wakeLock?.request('screen');
     viewerWake?.addEventListener('release', () => { viewerWake = null; });
   } } catch {}
 }
-let failCount = 0;
-function beat() {
-  lastBeat = Date.now(); retryMs = 2000; failCount = 0;
-  vState('connected · watching · ' + new Date().toLocaleTimeString());
+async function onRelay(payload, r) {
+  let data;
+  try { data = await unseal(r.key, payload); } catch { return; }   // not for us
+  if (r !== vRelay && vRelay) return;
+  for (const m of data.list || [data]) showAlert(m);
 }
-function handleEvent(m) {
-  if (m.event === 'open') { beat(); if (!openServerTime && m.time) openServerTime = m.time; return; }
-  if (m.event === 'keepalive') { beat(); return; }
-  if (m.event !== 'message' || seen.has(m.id)) return;
-  seen.add(m.id); lastId = m.id;                  // reconnects only fetch what came after this
-  // compare with the server's clock, not the phone's (they can differ)
-  const isNew = seenUntil ? m.time > seenUntil
-    : (openServerTime ? m.time >= openServerTime - 3 : m.time * 1000 >= connectedAt - 3000);
-  if (m.time > (Number(store.get('hd-seen-' + S.topic)) || 0)) store.set('hd-seen-' + S.topic, String(m.time));
-  const serverNow = openServerTime ? openServerTime + (Date.now() - connectedAt) / 1000 : Date.now() / 1000;
-  const att = m.attachment;
-  const img = !att ? '' : (!att.expires || att.expires > serverNow) ? att.url : 'expired:';
-  addCard($('vLog'), img, m.title || 'Alert', new Date(m.time * 1000).toLocaleString(), m.message);
-  if (isNew) ring(m);
+function showAlert(m) {
+  if (!m?.id || seen.has(m.id)) return;
+  seen.add(m.id);
+  const isNew = m.t > seenUntil && m.t > connectedAt - 120000;   // older ones: history, no vibration
+  if (m.t > (Number(store.get('hd-seen2-' + S.topic)) || 0)) store.set('hd-seen2-' + S.topic, String(m.t));
+  const log = $('vLog');
+  const st = addCard(log, m.img ? b64ToBlobUrl(m.img) : '', m.title || 'Alert', new Date(m.t).toLocaleString(), m.msg);
+  const card = st.closest('.card'); card.dataset.t = m.t;
+  // keep newest first even when history arrives after a live alert
+  for (const other of log.querySelectorAll('.card')) if (other !== card && Number(other.dataset.t) > m.t) other.after(card);
+  if (isNew) ring({ title: m.title, message: m.msg });
 }
-const topicUrl = path => `${server()}/${encodeURIComponent(S.topic)}/json?${path}`;
-async function openStream() {
-  es?.abort(); clearTimeout(retryTimer);
-  const ctl = es = new AbortController();
-  streamOk = false;
-  lastBeat = Date.now();                        // give the new connection time before the watchdog acts
-  vState('connecting…');
-  // no answer within 15 s: give up on this attempt and try again
-  const giveUp = setTimeout(() => { if (!streamOk) ctl.abort(); }, 15000);
-  try {
-    const r = await fetch(topicUrl(`since=${lastId || '6h'}`), { signal: ctl.signal, cache: 'no-store' });
-    if (!r.ok) throw new Error(r.status === 429 ? 'server busy (429), slowing down' : 'HTTP ' + r.status);
-    if (!r.body?.getReader) throw new Error('streaming not supported');
-    streamOk = true; clearTimeout(giveUp); stopPolling(); beat();
-    const reader = r.body.getReader(), dec = new TextDecoder();
-    let buf = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) throw new Error('connection closed');
-      buf += dec.decode(value, { stream: true });
-      let i;
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-        if (line) { try { handleEvent(JSON.parse(line)); } catch {} }
-      }
-    }
-  } catch (e) {
-    clearTimeout(giveUp);
-    if (ctl !== es) return;                     // replaced by a newer connection
-    streamOk = false;
-    failCount++;
-    const why = e.name === 'AbortError' ? 'no answer' : e.message;
-    vState(failCount >= 3
-      ? `⚠ Alert server ${server().replace('https://', '')} is not reachable (${why}). It may be down; retrying in ${Math.round(retryMs / 1000)} s.`
-      : `reconnecting in ${Math.round(retryMs / 1000)} s… (${why}) · alerts are not lost`);
-    startPolling();
-    retryTimer = setTimeout(openStream, retryMs);
-    retryMs = Math.min(retryMs * 2, 60000);
-  }
-}
-// fallback while the stream is down: ask every 10 s for anything new
-function startPolling() {
-  if (pollTimer) return;
-  const poll = async () => {
-    try {
-      const r = await fetch(topicUrl(`poll=1&since=${lastId || '6h'}`), { cache: 'no-store' });
-      if (r.ok) for (const line of (await r.text()).split('\n')) if (line.trim()) { try { handleEvent(JSON.parse(line)); } catch {} }
-    } catch {}
-  };
-  poll();
-  pollTimer = setInterval(poll, 10000);
-}
-function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
-// the server sends a heartbeat every ~45 s; nothing for 2 min = dead line
-setInterval(() => { if (es && mode === 'viewer' && streamOk && Date.now() - lastBeat > 120000) openStream(); }, 15000);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && es && (!streamOk || Date.now() - lastBeat > 60000)) { retryMs = 2000; openStream(); }
-  if (document.visibilityState === 'visible') keepViewerAwake();
+  if (document.visibilityState !== 'visible' || mode !== 'viewer') return;
+  keepViewerAwake();
+  // phones freeze connections in the background: reconnect right away
+  vRelay?.clients.forEach(c => { if (!c.connected) c.reconnect(); });
+  if (!vRelay && esTopic) viewerConnect();
 });
-window.addEventListener('online', () => { if (es) { retryMs = 2000; openStream(); } });
+window.addEventListener('online', () => vRelay?.clients.forEach(c => { if (!c.connected) c.reconnect(); }));
 let titleTimer;
 function ring(m) {
   navigator.vibrate?.([400, 150, 400, 150, 400]);
@@ -1214,7 +1277,7 @@ function ring(m) {
   clearTimeout(b._t); b._t = setTimeout(() => b.classList.add('hidden'), 15000);
   try {
     if (window.Notification?.permission === 'granted')
-      new Notification(m.title || 'Person detected', { body: m.message, icon: m.attachment?.url, tag: 'hd' });
+      new Notification(m.title || 'Person detected', { body: m.message, tag: 'hd' });
   } catch {} // e.g. Android Chrome only allows notifications via a service worker
   let on = false; clearInterval(titleTimer);
   titleTimer = setInterval(() => { document.title = (on = !on) ? '🚨 PERSON!' : 'Human Detector'; }, 700);
