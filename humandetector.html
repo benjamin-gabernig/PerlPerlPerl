@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Human Detector</title>
+<style>
+:root{--bg:#0f1115;--panel:#181b22;--line:#2a2f3a;--text:#e8eaf0;--muted:#9097a6;--accent:#3ddc84;--bad:#ff5c5c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+header h1{font-size:16px;margin:0;font-weight:600;flex:1}
+.tabs{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+.tabs button{border:0;background:none;color:var(--muted);padding:7px 12px;border-radius:7px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--line);color:var(--text)}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h3{margin:22px 0 4px;font-size:15px}
+.hidden{display:none!important}
+.stage{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}
+.stage canvas{width:100%;height:100%;object-fit:contain}
+.placeholder{position:absolute;color:var(--muted);text-align:center;padding:20px;max-width:520px}
+.flash{position:absolute;inset:0;border:5px solid var(--accent);border-radius:12px;pointer-events:none;opacity:0;transition:opacity .4s}
+.flash.on{opacity:1}
+#video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.status{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.pill{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px;color:var(--muted)}
+.pill b{color:var(--text);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.btn{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px 14px;font:inherit;cursor:pointer;display:inline-flex;align-items:center}
+.btn.primary{background:var(--accent);color:#06210f;border-color:var(--accent);font-weight:600}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:12px 0}
+summary{cursor:pointer;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 20px;margin:12px 0 4px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.check{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--text)}
+input[type=text],input[type=email],input[type=number],select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;min-width:0}
+input[type=range]{width:100%}
+.hint{font-size:12px;color:var(--muted)}
+code{background:var(--bg);padding:1px 6px;border-radius:5px;font-size:13px;word-break:break-all}
+.pair{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;margin-top:10px}
+.pair ol{margin:0;padding-left:20px;flex:1;min-width:260px}
+.pair li{margin-bottom:8px}
+#qrBox{background:#fff;padding:10px;border-radius:10px;line-height:0}
+.log{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;color:inherit;text-decoration:none}
+.card img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#000}
+.card div{padding:8px 10px;font-size:13px}
+.card .t{color:var(--muted);font-size:12px}
+.empty{color:var(--muted);font-size:13px}
+#banner{position:fixed;left:12px;right:12px;top:12px;background:var(--accent);color:#06210f;padding:14px 16px;border-radius:12px;font-weight:600;z-index:20;box-shadow:0 10px 30px #0009;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+  <h1>👤 Human Detector</h1>
+  <div class="tabs">
+    <button id="tabCam">📷 Camera</button>
+    <button id="tabView">📱 Alerts</button>
+  </div>
+</header>
+
+<main>
+<!-- ============ CAMERA MODE (laptop at the window) ============ -->
+<section id="cameraView" class="hidden">
+  <div class="stage">
+    <canvas id="disp"></canvas>
+    <div class="placeholder" id="ph">Press <b>Start camera</b> and point the laptop out of the window.<br><span class="hint">The detection model (about 15 MB) downloads the first time you start.</span></div>
+    <div class="flash" id="flash"></div>
+  </div>
+  <video id="video" playsinline muted></video>
+
+  <div class="row">
+    <button class="btn primary" id="startBtn">Start camera</button>
+    <button class="btn danger hidden" id="stopBtn">Stop</button>
+    <select id="camSel" title="Choose camera"><option value="">Default camera</option></select>
+    <label class="btn" title="Check the detector on a recorded clip">Test with a video file<input type="file" id="fileIn" accept="video/*" hidden></label>
+    <button class="btn" id="testBtn">Send test alert</button>
+  </div>
+
+  <div class="status">
+    <span class="pill">Model <b id="pModel">not loaded</b></span>
+    <span class="pill">Checks/sec <b id="pFps">–</b></span>
+    <span class="pill">People in view <b id="pPeople">0</b></span>
+    <span class="pill">Walking <b id="pWalking">0</b></span>
+    <span class="pill">Last alert <b id="pLast">–</b></span>
+  </div>
+
+  <details id="pairBox" open>
+    <summary>📱 Get the alerts on your phone</summary>
+    <div class="pair">
+      <div id="qrBox"></div>
+      <ol>
+        <li><b>Easiest, works when the phone is locked:</b> install the free <b>ntfy</b> app (iOS/Android, no account needed). Tap <i>+</i> and subscribe to the topic <code id="topicShow"></code>.</li>
+        <li><b>Or use this page on your phone:</b> scan the QR code. It opens this page in <i>Alerts</i> mode: it vibrates (no sound) and shows the snapshots. Keep that page open.</li>
+        <li><b>Email</b> goes to <code id="emailShow"></code> as well (if on in the settings).</li>
+      </ol>
+    </div>
+    <p class="hint" id="fileWarn"></p>
+    <div class="row"><button class="btn" id="copyLink">Copy phone link</button></div>
+  </details>
+
+  <details>
+    <summary>⚙️ Settings</summary>
+    <div class="grid">
+      <label class="field">Alert topic (your private channel; keep it secret)
+        <span class="row" style="margin:0"><input type="text" id="sTopic" style="flex:1"><button class="btn" id="newTopic" type="button">New</button></span>
+      </label>
+      <div class="field">Email
+        <input type="email" id="sEmail">
+        <label class="check"><input type="checkbox" id="sSendEmail"> Also send an email</label>
+      </div>
+      <label class="field">Confidence: <b id="vScore"></b>
+        <input type="range" id="sScore" min="0.2" max="0.8" step="0.05">
+        <span class="hint">Lower catches more distant people but brings more false alarms.</span>
+      </label>
+      <label class="field">Movement needed: <b id="vMove"></b> body heights
+        <input type="range" id="sMove" min="0.1" max="1.5" step="0.05">
+        <span class="hint">How far a person must move within 5 seconds to count as walking.</span>
+      </label>
+      <label class="field">Range boost (tiling)
+        <select id="sTiles">
+          <option value="1">Off: fastest</option>
+          <option value="2">2×2 tiles: far (recommended)</option>
+          <option value="3">3×3 tiles: very far, slow</option>
+        </select>
+      </label>
+      <label class="field">Minimum seconds between alerts
+        <input type="number" id="sGap" min="0" max="600" step="1">
+        <span class="hint">0 = alert for every new walking person straight away.</span>
+      </label>
+    </div>
+  </details>
+
+  <h3>Alerts sent</h3>
+  <div class="log" id="camLog"><span class="empty">None yet.</span></div>
+</section>
+
+<!-- ============ ALERTS MODE (phone) ============ -->
+<section id="viewerView" class="hidden">
+  <p>This page shows an alert with a snapshot as soon as the laptop camera sees someone walking.</p>
+  <div class="row">
+    <input type="text" id="vTopic" placeholder="alert topic" style="flex:1;min-width:180px">
+    <button class="btn primary" id="vConnect">Connect</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="vEnable">📳 Enable vibration &amp; notifications</button>
+  </div>
+  <div class="status"><span class="pill">Status <b id="vState">not connected</b></span></div>
+  <p class="hint">Keep this page open with the screen on. When the phone is locked, the browser can't alert you. Use the free <b>ntfy</b> app with the same topic for that.</p>
+  <h3>Alerts</h3>
+  <div class="log" id="vLog"><span class="empty">No alerts yet.</span></div>
+</section>
+</main>
+
+<div id="banner" class="hidden"></div>
+
+<script>
+/* ------------------------------------------------------------------ *
+ *  Human Detector: one file, two modes.
+ *  Camera mode: TensorFlow.js COCO-SSD finds "person" only (ignores
+ *  cars, animals, ...). A simple tracker raises an alert only for people
+ *  who actually move. Alerts are published to ntfy.sh (no account):
+ *  push to phone + snapshot, and optional email.
+ *  Alerts mode: subscribes to the same ntfy topic and shows the alerts.
+ * ------------------------------------------------------------------ */
+const DEFAULT_EMAIL = 'benjamin@gabernig.com';
+const NTFY = 'https://ntfy.sh';
+const TF_URL   = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js';
+const COCO_URL = 'https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js';
+const QR_URL   = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+
+const $ = id => document.getElementById(id);
+
+/* ---------------- settings ---------------- */
+function randId(n = 12) {
+  const a = new Uint8Array(n); crypto.getRandomValues(a);
+  return Array.from(a, b => (b % 36).toString(36)).join('');
+}
+const DEFAULTS = { topic: 'hd-' + randId(), email: DEFAULT_EMAIL, sendEmail: true,
+  minScore: 0.45, moveSens: 0.3, tiles: 2, minGap: 0, cameraId: '' };
+// storage that never throws (blocked in some private modes)
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+let S = { ...DEFAULTS };
+try { S = { ...DEFAULTS, ...JSON.parse(store.get('hd-settings') || '{}') }; } catch {}
+const save = () => store.set('hd-settings', JSON.stringify(S));
+
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.get('topic')) S.topic = hash.get('topic');
+save();
+
+/* ---------------- helpers ---------------- */
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    if ([...document.scripts].some(s => s.src === src)) return res();
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load ' + src));
+    document.head.appendChild(s);
+  });
+}
+function addCard(container, img, title, time, sub) {
+  container.querySelector('.empty')?.remove();
+  const a = document.createElement(img ? 'a' : 'div');
+  a.className = 'card';
+  if (img) { a.href = img; a.target = '_blank'; a.rel = 'noopener'; }
+  a.innerHTML = `${img ? `<img alt="">` : ''}<div><b></b><div class="t"></div><div class="s t"></div></div>`;
+  if (img) a.querySelector('img').src = img;
+  a.querySelector('b').textContent = title;
+  a.querySelectorAll('.t')[0].textContent = time;
+  a.querySelector('.s').textContent = sub || '';
+  container.prepend(a);
+  while (container.children.length > 40) container.lastChild.remove();
+  return a.querySelector('.s');
+}
+const viewerLink = () => location.origin + location.pathname + '#viewer&topic=' + encodeURIComponent(S.topic);
+
+/* ---------------- mode switching ---------------- */
+let mode;
+function setMode(m) {
+  mode = m;
+  store.set('hd-mode', m);
+  $('cameraView').classList.toggle('hidden', m !== 'camera');
+  $('viewerView').classList.toggle('hidden', m !== 'viewer');
+  $('tabCam').classList.toggle('on', m === 'camera');
+  $('tabView').classList.toggle('on', m === 'viewer');
+  if (m === 'camera') refreshPairing();
+  if (m === 'viewer') { $('vTopic').value = S.topic; if (!es) viewerConnect(); }
+}
+$('tabCam').onclick = () => setMode('camera');
+$('tabView').onclick = () => setMode('viewer');
+
+/* =================================================================== *
+ *  CAMERA MODE
+ * =================================================================== */
+const video = $('video'), disp = $('disp'), dctx = disp.getContext('2d');
+const tileCanvas = document.createElement('canvas'), tctx = tileCanvas.getContext('2d');
+let model = null, stream = null, running = false, runToken = 0;
+let lastDets = [], tracks = [], nextId = 1, lastAlertAt = -Infinity, cycleTimes = [], wakeLock = null;
+
+async function loadModel() {
+  if (model) return;
+  $('pModel').textContent = 'downloading…';
+  await loadScript(TF_URL);
+  await loadScript(COCO_URL);
+  $('pModel').textContent = 'loading…';
+  model = await cocoSsd.load({ base: 'mobilenet_v2' }); // most accurate COCO-SSD variant
+  $('pModel').textContent = 'ready';
+}
+
+async function startCamera() {
+  stopSource();
+  const c = { audio: false, video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 15 } } };
+  if (S.cameraId) c.video.deviceId = { exact: S.cameraId };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia(c);
+  } catch (e) {
+    if (S.cameraId) { S.cameraId = ''; save(); return startCamera(); }
+    throw e;
+  }
+  video.srcObject = stream;
+  await video.play();
+  listCameras();
+  await begin();
+}
+async function startFile(file) {
+  stopSource();
+  video.srcObject = null;
+  video.src = URL.createObjectURL(file);
+  video.loop = true;
+  await video.play();
+  await begin();
+}
+function stopSource() {
+  runToken++; running = false;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.pause();
+  if (video.getAttribute('src')) { URL.revokeObjectURL(video.src); video.removeAttribute('src'); video.load(); }
+  video.srcObject = null;
+  wakeLock?.release?.().catch(() => {}); wakeLock = null;
+  $('startBtn').classList.remove('hidden'); $('stopBtn').classList.add('hidden');
+}
+async function begin() {
+  const token = ++runToken;
+  $('ph').innerHTML = 'Loading the detection model…';
+  $('ph').classList.remove('hidden');
+  await loadModel();
+  if (token !== runToken) return;
+  $('ph').classList.add('hidden');
+  tracks = []; lastDets = []; running = true;
+  $('startBtn').classList.add('hidden'); $('stopBtn').classList.remove('hidden');
+  requestWake();
+  drawLoop(token);
+  detectLoop(token);
+}
+async function listCameras() {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const sel = $('camSel'); sel.innerHTML = '';
+    devs.forEach((d, i) => sel.add(new Option(d.label || `Camera ${i + 1}`, d.deviceId)));
+    const cur = stream?.getVideoTracks()[0]?.getSettings().deviceId;
+    if (cur) sel.value = cur;
+  } catch {}
+}
+async function requestWake() { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && running) requestWake();
+});
+
+/* ---- render loop (smooth video + latest boxes) ---- */
+function drawLoop(token) {
+  if (token !== runToken) return;
+  if (video.videoWidth && (disp.width !== video.videoWidth || disp.height !== video.videoHeight)) {
+    disp.width = video.videoWidth; disp.height = video.videoHeight;
+  }
+  if (video.readyState >= 2) {
+    dctx.drawImage(video, 0, 0, disp.width, disp.height);
+    drawBoxes(dctx, lastDets, disp.width);
+  }
+  requestAnimationFrame(() => drawLoop(token));
+}
+function drawBoxes(ctx, dets, W) {
+  const lw = Math.max(2, W / 450), fs = Math.max(12, W / 70);
+  ctx.font = `600 ${fs}px -apple-system, sans-serif`;
+  ctx.textBaseline = 'top';
+  for (const d of dets) {
+    const [x, y, w, h] = d.bbox;
+    const col = d.moving ? '#3ddc84' : '#b0b6c3';
+    ctx.lineWidth = lw; ctx.strokeStyle = col;
+    ctx.setLineDash(d.moving ? [] : [lw * 3, lw * 2]);
+    // pad tiny (far away) boxes so they stay visible
+    const p = Math.max(0, (fs * 1.6 - Math.min(w, h)) / 2);
+    ctx.strokeRect(x - p, y - p, w + 2 * p, h + 2 * p);
+    ctx.setLineDash([]);
+    const label = `${d.moving ? 'Walking' : 'Person'} ${Math.round(d.score * 100)}%`;
+    const tw = ctx.measureText(label).width + fs * 0.6;
+    const ly = Math.max(0, y - p - fs * 1.4);
+    ctx.fillStyle = col; ctx.fillRect(x - p, ly, tw, fs * 1.35);
+    ctx.fillStyle = '#06210f'; ctx.fillText(label, x - p + fs * 0.3, ly + fs * 0.18);
+  }
+}
+
+/* ---- detection loop ---- */
+async function detectLoop(token) {
+  while (token === runToken) {
+    if (video.readyState >= 2 && video.videoWidth) {
+      try {
+        const now = performance.now();
+        const dets = await detectPeople(video, video.videoWidth, video.videoHeight);
+        if (token !== runToken) break;
+        lastDets = updateTracks(dets, performance.now());
+        checkAlerts(lastDets, performance.now());
+        cycleTimes.push(now); cycleTimes = cycleTimes.filter(t => now - t < 3000);
+        $('pFps').textContent = (cycleTimes.length / 3).toFixed(1);
+        $('pPeople').textContent = lastDets.length;
+        $('pWalking').textContent = lastDets.filter(d => d.moving).length;
+      } catch (e) { console.error(e); }
+    }
+    await new Promise(r => setTimeout(r, 20));
+  }
+}
+
+// Runs COCO-SSD on the whole frame and on overlapping tiles.
+// The model shrinks its input to 300×300, so tiles make distant people
+// several times bigger to the model.
+async function detectPeople(src, W, H) {
+  const out = [];
+  const add = (preds, ox, oy) => {
+    for (const p of preds) {
+      if (p.class !== 'person') continue;          // humans only
+      const [x, y, w, h] = p.bbox;
+      out.push({ bbox: [ox + x, oy + y, w, h], score: p.score });
+    }
+  };
+  add(await model.detect(src, 30, S.minScore), 0, 0);
+  const n = +S.tiles;
+  if (n > 1) {
+    const ov = 0.2;                                  // 20% overlap so nobody is cut in half
+    const tw = Math.round(W / (n - (n - 1) * ov)), th = Math.round(H / (n - (n - 1) * ov));
+    tileCanvas.width = tw; tileCanvas.height = th;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const sx = Math.min(W - tw, Math.round(i * tw * (1 - ov)));
+      const sy = Math.min(H - th, Math.round(j * th * (1 - ov)));
+      tctx.drawImage(src, sx, sy, tw, th, 0, 0, tw, th);
+      add(await model.detect(tileCanvas, 30, S.minScore), sx, sy);
+    }
+  }
+  return nms(out);
+}
+function overlap(a, b) {
+  const ix = Math.max(0, Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]));
+  const iy = Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
+  const inter = ix * iy, aa = a[2] * a[3], bb = b[2] * b[3];
+  return { iou: inter / (aa + bb - inter || 1), ios: inter / (Math.min(aa, bb) || 1) };
+}
+function nms(dets) {
+  dets.sort((a, b) => b.score - a.score);
+  const keep = [];
+  for (const d of dets) {
+    if (keep.every(k => { const o = overlap(k.bbox, d.bbox); return o.iou < 0.45 && o.ios < 0.75; })) keep.push(d);
+  }
+  return keep;
+}
+
+/* ---- tracker: follows each person over time to tell walking from standing ---- */
+const center = b => ({ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2 });
+function matchScore(t, d) {
+  const last = t.hist[t.hist.length - 1];
+  const o = overlap(last.box, d.bbox).iou;
+  if (o > 0.1) return 1 + o;
+  const c = center(d.bbox), h = Math.max(last.h, d.bbox[3]);
+  const dist = Math.hypot(c.x - last.x, c.y - last.y);
+  return dist < 1.5 * h ? 1 - dist / (1.5 * h) : 0;
+}
+function updateTracks(dets, now) {
+  const pairs = [];
+  tracks.forEach((t, ti) => dets.forEach((d, di) => { const s = matchScore(t, d); if (s > 0) pairs.push([s, ti, di]); }));
+  pairs.sort((a, b) => b[0] - a[0]);
+  const usedT = new Set(), usedD = new Set();
+  for (const [, ti, di] of pairs) {
+    if (usedT.has(ti) || usedD.has(di)) continue;
+    usedT.add(ti); usedD.add(di);
+    dets[di].track = tracks[ti];
+  }
+  dets.forEach(d => {
+    if (!d.track) { d.track = { id: nextId++, hist: [], alerted: false, moving: false }; tracks.push(d.track); }
+    const t = d.track;
+    t.hist.push({ ...center(d.bbox), h: d.bbox[3], box: d.bbox, t: now });
+    t.lastSeen = now;
+  });
+  tracks = tracks.filter(t => now - t.lastSeen < 4000);   // forget people gone for 4 s
+  for (const t of tracks) {
+    t.hist = t.hist.filter(p => now - p.t < 5000);       // look at the last 5 s
+    t.moving = isMoving(t);
+  }
+  dets.forEach(d => { d.moving = d.track.moving; d.id = d.track.id; });
+  return dets;
+}
+function isMoving(t) {
+  const h = t.hist;
+  if (h.length < 3 || h[h.length - 1].t - h[0].t < 400) return false;
+  const mh = h.reduce((s, p) => s + p.h, 0) / h.length;
+  const a = h[0];
+  let maxd = 0;
+  for (const p of h) maxd = Math.max(maxd, Math.hypot(p.x - a.x, p.y - a.y));
+  const grow = Math.abs(h[h.length - 1].h - a.h);        // walking towards / away from the camera
+  return maxd / mh >= S.moveSens || grow / mh >= S.moveSens * 1.5;
+}
+
+/* ---- alerts ---- */
+function checkAlerts(dets, now) {
+  const walking = dets.filter(d => d.moving);
+  if (!walking.some(d => !d.track.alerted)) return;      // nobody new walking
+  if (now - lastAlertAt < S.minGap * 1000) return;
+  walking.forEach(d => d.track.alerted = true);           // one alert per person
+  lastAlertAt = now;
+  sendAlert(dets);
+}
+async function sendAlert(dets) {
+  const n = dets.filter(d => d.moving).length;
+  const when = new Date();
+  const blob = await snapshot(dets, when);
+  const st = addCard($('camLog'), URL.createObjectURL(blob), `${n} walking`, when.toLocaleString(), 'sending…');
+  $('pLast').textContent = when.toLocaleTimeString();
+  $('flash').classList.add('on'); setTimeout(() => $('flash').classList.remove('on'), 1200);
+  const msg = `${n} person${n > 1 ? 's' : ''} walking, seen ${when.toLocaleString()}`;
+  st.textContent = await publish(blob, '🚶 Person walking detected', msg);
+}
+async function publish(blob, title, message) {
+  const q = new URLSearchParams({ title, message, filename: `person-${Date.now()}.jpg`, tags: 'walking', priority: 'high' });
+  const email = S.sendEmail && S.email.trim();
+  if (email) q.set('email', email);
+  const send = () => fetch(`${NTFY}/${encodeURIComponent(S.topic)}?${q}`, { method: 'PUT', body: blob });
+  try {
+    let r = await send();
+    if (!r.ok && email) {                                 // e.g. daily email limit reached: still push
+      const code = r.status; q.delete('email'); r = await send();
+      if (r.ok) return `pushed ✓ · email failed (HTTP ${code}, maybe daily limit)`;
+    }
+    if (!r.ok) return `failed: HTTP ${r.status}`;
+    return email ? 'pushed ✓ · emailed ✓' : 'pushed ✓';
+  } catch (e) { return 'failed: ' + e.message; }
+}
+async function snapshot(dets, when) {
+  const W = video.videoWidth || 1280, H = video.videoHeight || 720, s = Math.min(1, 1280 / W);
+  const c = document.createElement('canvas');
+  c.width = Math.round(W * s); c.height = Math.round(H * s);
+  const x = c.getContext('2d');
+  if (video.readyState >= 2) x.drawImage(video, 0, 0, c.width, c.height);
+  else { x.fillStyle = '#222'; x.fillRect(0, 0, c.width, c.height); }
+  x.save(); x.scale(s, s); drawBoxes(x, dets, W); x.restore();
+  // zoomed inset of the first walking person, useful when they are far away
+  const d = dets.find(d => d.moving);
+  if (d && video.readyState >= 2) {
+    const [bx, by, bw, bh] = d.bbox, side = Math.max(bw, bh) * 1.8;
+    const sx = Math.max(0, Math.min(W - side, bx + bw / 2 - side / 2));
+    const sy = Math.max(0, Math.min(H - side, by + bh / 2 - side / 2));
+    const iw = Math.round(c.width * 0.28), ix = c.width - iw - 10;
+    x.drawImage(video, sx, sy, Math.min(side, W), Math.min(side, H), ix, 10, iw, iw);
+    x.lineWidth = 3; x.strokeStyle = '#3ddc84'; x.strokeRect(ix, 10, iw, iw);
+  }
+  x.font = '600 18px -apple-system, sans-serif'; x.textBaseline = 'bottom';
+  const label = when.toLocaleString();
+  x.fillStyle = '#000a'; x.fillRect(8, c.height - 34, x.measureText(label).width + 16, 26);
+  x.fillStyle = '#fff'; x.fillText(label, 16, c.height - 12);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+}
+
+/* ---- camera UI ---- */
+$('startBtn').onclick = async () => {
+  try { await startCamera(); }
+  catch (e) {
+    stopSource();
+    $('ph').classList.remove('hidden');
+    $('ph').innerHTML = `<b>Could not start the camera.</b><br>${e.message}<br><span class="hint">Allow camera access in the browser. The page must be opened over https (GitHub Pages) or as a local file.</span>`;
+  }
+};
+$('stopBtn').onclick = () => { stopSource(); $('ph').classList.remove('hidden'); $('ph').innerHTML = 'Stopped.'; };
+$('camSel').onchange = () => { S.cameraId = $('camSel').value; save(); if (stream) $('startBtn').onclick(); };
+$('fileIn').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { await startFile(f); } catch (err) { $('ph').classList.remove('hidden'); $('ph').textContent = err.message; }
+  e.target.value = '';
+};
+$('testBtn').onclick = async () => {
+  const when = new Date();
+  const blob = await snapshot(lastDets, when);
+  const st = addCard($('camLog'), URL.createObjectURL(blob), 'Test alert', when.toLocaleString(), 'sending…');
+  st.textContent = await publish(blob, '✅ Test alert', `Human Detector test, ${when.toLocaleString()}`);
+};
+
+function bindSettings() {
+  const bind = (id, key, ev = 'input', parse = v => v) => {
+    const el = $(id);
+    if (el.type === 'checkbox') { el.checked = !!S[key]; el.addEventListener('change', () => { S[key] = el.checked; save(); refreshPairing(); }); }
+    else { el.value = S[key]; el.addEventListener(ev, () => { S[key] = parse(el.value); save(); showVals(); refreshPairing(); }); }
+  };
+  bind('sTopic', 'topic', 'change', v => v.trim().replace(/[^A-Za-z0-9_-]/g, '') || DEFAULTS.topic);
+  bind('sEmail', 'email', 'change', v => v.trim());
+  bind('sSendEmail', 'sendEmail');
+  bind('sScore', 'minScore', 'input', Number);
+  bind('sMove', 'moveSens', 'input', Number);
+  bind('sTiles', 'tiles', 'change', Number);
+  bind('sGap', 'minGap', 'change', v => Math.max(0, Number(v) || 0));
+  $('newTopic').onclick = () => { S.topic = 'hd-' + randId(); $('sTopic').value = S.topic; save(); refreshPairing(); };
+  showVals();
+}
+function showVals() { $('vScore').textContent = Math.round(S.minScore * 100) + '%'; $('vMove').textContent = S.moveSens.toFixed(2); }
+
+async function refreshPairing() {
+  $('sTopic').value = S.topic;
+  $('topicShow').textContent = S.topic;
+  $('emailShow').textContent = S.sendEmail && S.email ? S.email : '(email off)';
+  $('fileWarn').textContent = location.protocol === 'file:'
+    ? 'Note: this page is open as a local file, so the QR link only works once the page is on GitHub Pages. The ntfy app works either way.' : '';
+  try {
+    await loadScript(QR_URL);
+    const qr = qrcode(0, 'M'); qr.addData(viewerLink()); qr.make();
+    $('qrBox').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0 });
+  } catch { $('qrBox').classList.add('hidden'); }
+}
+$('copyLink').onclick = async () => {
+  try { await navigator.clipboard.writeText(viewerLink()); $('copyLink').textContent = 'Copied ✓'; }
+  catch { prompt('Phone link:', viewerLink()); }
+  setTimeout(() => $('copyLink').textContent = 'Copy phone link', 1500);
+};
+
+/* =================================================================== *
+ *  ALERTS MODE (phone)
+ * =================================================================== */
+let es = null, connectedAt = 0;
+const seen = new Set();
+function viewerConnect() {
+  const topic = $('vTopic').value.trim();
+  if (!topic) { $('vState').textContent = 'enter the topic shown on the laptop'; return; }
+  S.topic = topic; save();
+  es?.close();
+  connectedAt = Date.now();
+  $('vState').textContent = 'connecting…';
+  es = new EventSource(`${NTFY}/${encodeURIComponent(topic)}/sse?since=6h`);
+  es.onopen = () => $('vState').textContent = 'connected · watching';
+  es.onerror = () => $('vState').textContent = 'connection lost · retrying…';
+  es.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.event !== 'message' || seen.has(m.id)) return;
+    seen.add(m.id);
+    const isNew = m.time * 1000 >= connectedAt - 3000;   // older ones are history: no ringing
+    addCard($('vLog'), m.attachment?.url, m.title || 'Alert', new Date(m.time * 1000).toLocaleString(), m.message);
+    if (isNew) ring(m);
+  };
+}
+let titleTimer;
+function ring(m) {
+  navigator.vibrate?.([400, 150, 400, 150, 400]);
+  const b = $('banner');
+  b.textContent = `${m.title || 'Alert'}: ${m.message || ''}`;
+  b.classList.remove('hidden');
+  clearTimeout(b._t); b._t = setTimeout(() => b.classList.add('hidden'), 15000);
+  try {
+    if (window.Notification?.permission === 'granted')
+      new Notification(m.title || 'Person detected', { body: m.message, icon: m.attachment?.url, tag: 'hd' });
+  } catch {} // e.g. Android Chrome only allows notifications via a service worker
+  let on = false; clearInterval(titleTimer);
+  titleTimer = setInterval(() => { document.title = (on = !on) ? '🚨 PERSON!' : 'Human Detector'; }, 700);
+  setTimeout(() => { clearInterval(titleTimer); document.title = 'Human Detector'; }, 15000);
+}
+$('banner').onclick = () => $('banner').classList.add('hidden');
+$('vConnect').onclick = () => viewerConnect();
+$('vEnable').onclick = async () => {
+  // a tap here also lets the browser vibrate later
+  const canVibrate = !!navigator.vibrate && navigator.vibrate(200);
+  let txt = canVibrate ? 'Vibration on ✓' : 'This browser cannot vibrate (iPhone): use the ntfy app';
+  if (window.Notification) {
+    try { txt += (await Notification.requestPermission()) === 'granted' ? ' · notifications on ✓' : ' · notifications blocked'; } catch {}
+  }
+  $('vEnable').textContent = txt;
+};
+
+/* ---------------- start ---------------- */
+bindSettings();
+const isPhone = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent);
+setMode(hash.has('viewer') ? 'viewer' : hash.has('camera') ? 'camera'
+  : store.get('hd-mode') || (isPhone ? 'viewer' : 'camera'));
+</script>
+</body>
+</html>
